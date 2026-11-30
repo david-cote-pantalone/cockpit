@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { createContext, SourceTextModule, SyntheticModule } from "node:vm";
 import { test } from "node:test";
 
-async function fixture(layout = "cockpit", live = null) {
+async function fixture(layout = "cockpit", live = null, beside = true) {
   const calls = [], notices = [];
   const context = createContext({ console });
   const imports = {
@@ -15,8 +15,8 @@ async function fixture(layout = "cockpit", live = null) {
       run: (...args) => calls.push(args),
       setShared: (...args) => calls.push(["shared", ...args]),
       shared: key => (key === "layout" ? layout : null),
-      // The Cockpit layout's column beside Home's board; Cockpit Chat has none.
-      layout: () => ({ id: "root", children: layout === "cockpit-chat" ? [] : [{ id: "home-agent", hidden: true }] }),
+      // The column beside Home's board, which both layouts have; `beside` false is a layout without it.
+      layout: () => ({ id: "root", children: beside ? [{ id: "home-agent", hidden: true }] : [] }),
       notify: notice => notices.push(notice),
     },
     "./hub.js": { act: () => { throw new Error("no hub action expected"); }, openUrl: () => {} },
@@ -156,8 +156,24 @@ test("local Go, Peek, Open beside and Archive handlers retain their commands", a
   assert.equal(f.notices.length, 0);
 });
 
-test("Home's Focus in Cockpit Chat, which has no column beside the board, opens the agent's chat", async () => {
+test("Home's Focus in Cockpit Chat shows the agent in the column beside the board", async () => {
+  const layout = JSON.parse(await readFile(new URL("../layouts/cockpit-chat.json", import.meta.url), "utf8"));
+  const screen = (function find(n) { return n.id === "screen" ? n : (n.children ?? []).map(find).find(Boolean); })(layout);
+  const home = screen.children.find((c) => c.id === "home");
+  assert.deepEqual(home.children.map((c) => c.id), ["home-board", "home-agent"], "the stack still selects `home`");
+  assert.equal(home.children[1].hidden, true);
   const f = await fixture("cockpit-chat");
+  const board = new f.fleet.Home();
+  board.toasts = { push() {} };
+  const [agent] = f.fleet.fleet({ agents: [{ address: "t7", terminal: "app:t7", title: "Local task", herdr: true }] }, {});
+  board.openBeside({ notify() {} }, agent);
+  assert.deepEqual(f.calls.map((c) => c[0]), ["agent.focus", "layout.show"]);
+  assert.equal(f.calls[1][1].id, "home-agent");
+  assert.equal(board.focusMode, true);
+});
+
+test("Home's Focus in a layout with no column beside the board opens the agent's chat", async () => {
+  const f = await fixture("cockpit-chat", null, false);
   const home = new f.fleet.Home();
   home.toasts = { push() {} };
   const [agent] = f.fleet.fleet({ agents: [{ address: "t7", terminal: "app:t7", title: "Local task", herdr: true }] }, {});

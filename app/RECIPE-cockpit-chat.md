@@ -108,7 +108,8 @@ pressed in the chat, and through the same confirm any other way (the palette's e
   `sidebar` view, its footer) and `work`; `work` is `topbar` (56px,
   `chat-top`) over the `screen` stack. Its first child is a row also called `work`, holding the `view` stack
   (`chat` and `tab`, Herdr's `{tab: "active"}` with a pane frame) beside the hidden `panel`; then come `needs`,
-  `home` and the seven app blocks.
+  `home` (a row: `home-board` beside the hidden `home-agent` column, as in the Cockpit layout, where Home's Focus
+  and Open beside show the agent) and the seven app blocks.
 - `mods/cockpit/`, the one cockpit mod, through `props.app`: `chat`, `chat-top`, `needs`, and every view the Cockpit
   layout already uses, `sidebar` included. `screens.js` says which stack each layout uses and which screen it
   deals with an agent on (`chat` here, the panes in the Cockpit layout), so `show()` and `goToAgent()` work in both.

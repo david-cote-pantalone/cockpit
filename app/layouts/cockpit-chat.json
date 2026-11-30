@@ -308,13 +308,67 @@
             },
             {
               "id": "home",
-              "type": "block",
-              "content": {
-                "mod": "cockpit",
-                "props": {
-                  "app": "home"
+              "type": "row",
+              "gap": 8,
+              "children": [
+                {
+                  "id": "home-board",
+                  "type": "block",
+                  "content": {
+                    "mod": "cockpit",
+                    "props": {
+                      "app": "home"
+                    }
+                  }
+                },
+                {
+                  "id": "home-agent",
+                  "type": "column",
+                  "hidden": true,
+                  "size": {
+                    "px": 600
+                  },
+                  "min": 360,
+                  "max": 1100,
+                  "children": [
+                    {
+                      "id": "home-agent-card",
+                      "type": "column",
+                      "radius": 10,
+                      "border": {
+                        "width": 1,
+                        "color": "border"
+                      },
+                      "background": "background",
+                      "resizable": false,
+                      "shadow": "sm",
+                      "children": [
+                        {
+                          "id": "home-agent-head",
+                          "type": "block",
+                          "size": {
+                            "px": 34
+                          },
+                          "content": {
+                            "mod": "cockpit",
+                            "props": {
+                              "app": "agent-head",
+                              "place": "home"
+                            }
+                          }
+                        },
+                        {
+                          "id": "home-agent-term",
+                          "type": "block",
+                          "content": {
+                            "agent": "focused"
+                          }
+                        }
+                      ]
+                    }
+                  ]
                 }
-              }
+              ]
             },
             {
               "id": "inbox",
