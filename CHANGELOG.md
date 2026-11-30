@@ -5,6 +5,10 @@ Each version is tagged `v<version>` and has a GitHub release with these notes, b
 plugin, share the version with the apps (`herdr/tui/Cargo.toml`), whose binaries the release builds; the section for it
 must be here first.
 
+## 1.6.1-linux.4 (2026-11-30)
+
+- Fix: Focus and Open beside on Home in Cockpit Chat show the agent beside the board, in a hidden column like the Cockpit layout's, instead of leaving for its chat
+
 ## 1.6.1-linux.3 (2026-11-26)
 
 - Fix: Focus on Home in Cockpit Chat opens the agent's chat; it failed with "layout.show failed: no node home-agent", a column only the Cockpit layout has
