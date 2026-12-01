@@ -124,8 +124,8 @@ const MIRROR_MS = 120;
 /** The most rows drawn at once: a window of the conversation slides over the rest as the reader moves. */
 export const DRAW = 300;
 
-/** The reading column: wide enough for a table, narrow enough to read. */
-const READ_W = 760;
+/** The reading column takes the free width, GUTTER from the window and the side panel: no cap. */
+const READ_W = 100_000;
 const GUTTER = 24;
 
 export { segments } from "./codeblock.js";
@@ -2172,7 +2172,7 @@ export default class Chat {
         .when(pics.length > 0, (e) => e.child(h_flex().flex_wrap().justify_end().gap(6).children(pics.map((p) => this.picture(p, 120, k)))))
         .when(Boolean(text), (e) => e.child(
           v_flex()
-            .max_w(READ_W * 0.78)
+            .max_w("78%")
             .px(16)
             .py(11)
             .rounded(20)
