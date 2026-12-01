@@ -5,6 +5,11 @@ Each version is tagged `v<version>` and has a GitHub release with these notes, b
 plugin, share the version with the apps (`herdr/tui/Cargo.toml`), whose binaries the release builds; the section for it
 must be here first.
 
+## 1.6.1-linux.5 (2026-12-01)
+
+- Fix: Cockpit Chat's column takes the free width, keeping its gap to the window and the side panel, instead of stopping at 760 px
+- Fix: a show view in the Herdr app keeps one pane: showing it again closes the pane it had, which in Cockpit Chat's hidden tab was never drawn, so each show split another copy
+
 ## 1.6.1-linux.4 (2026-11-30)
 
 - Fix: Focus and Open beside on Home in Cockpit Chat show the agent beside the board, in a hidden column like the Cockpit layout's, instead of leaving for its chat
