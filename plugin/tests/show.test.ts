@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { answerText, blueprintName, collectAnswers, isBlueprintFile, viewError, viewOwner } from '../hooks/show'
+import { answerText, blueprintName, collectAnswers, isBlueprintFile, present, viewError, viewOwner } from '../hooks/show'
 import { SHOW_CASES } from './fixtures/show-cases'
 
 const HOME = '/home/me'
@@ -89,4 +89,46 @@ test("a view is its app terminal's, else the driven session's whose key its envi
   expect(await viewOwner(withEnv('claude:1794-0'), undefined)).toBe('claude:1794-0')
   expect(await viewOwner(withEnv('claude:1794-0/../x'), undefined)).toBe(undefined)
   expect(await viewOwner(withEnv(undefined), undefined)).toBe(undefined)
+})
+
+test("showing a view again in the app closes its undrawn pane before splitting a new one", async () => {
+  const files = new Map<string, string>()
+  const did: string[] = []
+  let made = 0
+  // Just what present reaches for in the app: files, the session, and herdr-app; no cockpit command, so no view is drawn.
+  const fake = {
+    env: { get: async (name: string) => (name === 'HOME' ? HOME : undefined) },
+    session: { id: async () => 's1' },
+    fs: {
+      read: async (path: string) => {
+        const content = files.get(path)
+        if (content === undefined) throw new Error('ENOENT')
+        return content
+      },
+      write: async (path: string, body: string) => void files.set(path, body),
+      stat: async (path: string) => {
+        if (!files.has(path)) throw new Error('ENOENT')
+        return { size: 1 }
+      },
+    },
+    process: {
+      run: async (argv: string[]) => {
+        const [command, args] = [argv[4], JSON.parse(argv[5] ?? '{}') as { pane?: string }]
+        if (command === 'pane.split') return ran(0, JSON.stringify({ pane: `p${++made}` }))
+        if (command === 'pane.close') {
+          did.push(`close ${args.pane}`)
+          return ran(1)
+        }
+        return ran(0, '{}')
+      },
+    },
+  } as unknown as Parameters<typeof present>[0]
+  const here = { pane: 'w1', tab: 'tb1', space: 'sp1', frontend: 'app', terminal: 't1', paneId: 'p0' } as Parameters<typeof present>[3]
+  const spec = { title: 'Ask', at: Date.now(), session: 's1', blocks: [{ type: 'markdown', text: 'hi' }] }
+
+  await present(fake, 'ultron-ask', spec, here)
+  expect(did).toEqual([])
+  await present(fake, 'ultron-ask', spec, here)
+  expect(did).toEqual(['close p1'])
+  expect(JSON.parse(files.get(`${DIR}/ultron-ask.app`)!)).toEqual({ pane: 'p2', terminal: 't1' })
 })

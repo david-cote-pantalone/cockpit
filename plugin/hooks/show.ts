@@ -266,12 +266,16 @@ async function isOpenSoon($: $, dir: string, name: string, pidMtime: number) {
 }
 
 // In the app the view is the cockpit mod's, split beside the session's pane; the pane it got is kept in <name>.app.
+// A view no one draws, as in a hidden tab, still has its pane: that one closes first, so a view keeps one pane.
 async function openAppPane($: $, here: Here, name: string, placement: Placement) {
+  const app = `${await showDir($)}/${name}.app`
+  const before = await $.fs.read(app).then(text => JSON.parse(text) as { pane?: string } | null).catch(() => null)
+  if (before?.pane) await appDo($, 'pane.close', { pane: before.pane }).catch(() => undefined)
   const props = { app: 'show', name, session: await $.session.id() }
   const made = await appDo($, 'pane.split', { direction: placement === 'down' ? 'down' : 'right', pane: here.paneId, mod: 'cockpit', props })
   const pane = made?.pane as string | undefined
   if (!pane) return 'herdr-app pane.split failed: is the cockpit mod installed? (cockpit app install)'
-  await $.fs.write(`${await showDir($)}/${name}.app`, JSON.stringify({ pane, terminal: here.terminal }))
+  await $.fs.write(app, JSON.stringify({ pane, terminal: here.terminal }))
   shownSeen = undefined
   if (placement === 'zoomed') await appDo($, 'pane.zoom', { pane })
   // The keyboard stays with the conversation.
