@@ -346,8 +346,9 @@ fn setup(io: &mut Io) {
             plugins.as_array().into_iter().flatten().find(|p| p["plugin_id"] == "cockpit").and_then(|p| p["plugin_root"].as_str()).map(str::to_string);
         let root = match registered {
             Some(root) => Some(root),
-            None if io.yes("\nInstall cockpit's herdr plugin (herdr plugin install quaresc/cockpit/herdr)?", true) => {
-                run(&["herdr", "plugin", "install", "quaresc/cockpit/herdr", "--yes"]);
+            None if io.yes(&format!("\nInstall cockpit's herdr plugin ({})?", cockpit_update::herdr_install()), true) => {
+                let install = format!("{} --yes", cockpit_update::herdr_install());
+                run(&install.split(' ').collect::<Vec<_>>());
                 let plugins = files::load(&home.join(".config/herdr/plugins.json")).unwrap_or(Value::Null);
                 plugins.as_array().into_iter().flatten().find(|p| p["plugin_id"] == "cockpit").and_then(|p| p["plugin_root"].as_str()).map(str::to_string)
             }
@@ -383,7 +384,7 @@ fn setup(io: &mut Io) {
         }
     }
     if installed.iter().any(|a| a.id == "claude") {
-        println!("\nClaude Code: /plugin install cockpit --marketplace quaresc/cockpit, then /cockpit:setup maps your connectors (tickets, CI, calendar).");
+        println!("\nClaude Code: {}, then /cockpit:setup maps your connectors (tickets, CI, calendar).", cockpit_update::claude_install());
     }
     println!("\nDone. cockpit doctor checks the whole setup at any time.");
 }

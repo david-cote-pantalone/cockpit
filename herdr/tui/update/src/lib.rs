@@ -12,9 +12,27 @@ use std::path::Path;
 pub use folder::{dev_build, installed, wanted};
 pub use watch::{keep_current, restart_apps};
 
+/// The GitHub repository cockpit installs, updates and repairs itself from.
+pub const REPO: &str = "david-cote-pantalone/cockpit";
+
 /// Where the releases' files are, `<base>/v<version>/<file>`; COCKPIT_RELEASES_URL points elsewhere for tests.
 pub fn releases() -> String {
-    std::env::var("COCKPIT_RELEASES_URL").unwrap_or_else(|_| "https://github.com/david-cote-pantalone/cockpit/releases/download".into())
+    std::env::var("COCKPIT_RELEASES_URL").unwrap_or_else(|_| format!("https://github.com/{REPO}/releases/download"))
+}
+
+/// The tag of this version, which the herdr and Claude plugins are installed from.
+pub fn tag() -> String {
+    format!("v{}", env!("CARGO_PKG_VERSION"))
+}
+
+/// The command that installs the herdr plugin of this version.
+pub fn herdr_install() -> String {
+    format!("herdr plugin install {REPO}/herdr --ref {}", tag())
+}
+
+/// What installs the Claude plugin of this version, typed in Claude Code.
+pub fn claude_install() -> String {
+    format!("/plugin install cockpit --marketplace {REPO}#{}", tag())
 }
 
 /// What an update did.

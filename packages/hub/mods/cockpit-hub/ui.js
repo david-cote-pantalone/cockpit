@@ -1097,13 +1097,13 @@ export function installPanel(k, { what = "layout", onCopy = () => {} } = {}) {
             .text_color(k.foreground)
             .child("cockpit puts every coding agent beside its work: whose move it is, its ticket, PR, CI and deploy, with your inbox, runbooks, meetings and releases one key away."),
         )
-        .child(way("install-claude", "In Claude Code", ["/plugin install cockpit --marketplace quaresc/cockpit", "/cockpit:setup"]))
-        .child(way("install-shell", "With any other agent, in a shell", ["curl -fsSL https://raw.githubusercontent.com/quaresc/cockpit/main/install.sh | sh", "cockpit setup"]))
+        .child(way("install-claude", "In Claude Code", [`/plugin install cockpit --marketplace ${hub.REPO}`, "/cockpit:setup"]))
+        .child(way("install-shell", "With any other agent, in a shell", [`curl -fsSL https://raw.githubusercontent.com/${hub.REPO}/${hub.BRANCH}/install.sh | sh`, "cockpit setup"]))
         .child(
           h_flex()
             .gap(10)
             .items_center()
-            .child(Button("install-guide", { label: "Install guide", icon: "external", variant: "outline", size: "sm", onClick: () => hub.openUrl("https://github.com/quaresc/cockpit#install").catch(() => {}) }))
+            .child(Button("install-guide", { label: "Install guide", icon: "external", variant: "outline", size: "sm", onClick: () => hub.openUrl(`https://github.com/${hub.REPO}#install`).catch(() => {}) }))
             .child(div().flex_1().text_size(TEXT.xs).text_color(k.dim).child(what === "layout" ? "Home fills in by itself once setup is done; your agents stay in the sidebar meanwhile." : "It fills in by itself once setup is done.")),
         ),
     );

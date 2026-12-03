@@ -17,14 +17,14 @@ servers you already use. The first setup can leave all of them out.
 In Claude Code:
 
 ```
-/plugin install cockpit --marketplace quaresc/cockpit
+/plugin install cockpit --marketplace david-cote-pantalone/cockpit
 /cockpit:setup
 ```
 
 With any other agent, in a shell:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/quaresc/cockpit/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/david-cote-pantalone/cockpit/linux-fixes/install.sh | sh
 cockpit setup
 ```
 

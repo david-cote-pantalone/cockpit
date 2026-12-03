@@ -20,14 +20,14 @@ You need macOS or Linux, [herdr](https://herdr.dev) 0.9+ or the Herdr app, `gh` 
 **In Claude Code**
 
 ```
-/plugin install cockpit --marketplace quaresc/cockpit
+/plugin install cockpit --marketplace david-cote-pantalone/cockpit
 /cockpit:setup
 ```
 
 **With any other agent**, in a shell
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/quaresc/cockpit/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/david-cote-pantalone/cockpit/linux-fixes/install.sh | sh
 cockpit setup
 ```
 

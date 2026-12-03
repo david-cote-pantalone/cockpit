@@ -84,6 +84,9 @@ const KEEPALIVE_SECS = 30;
 export const sleep = (cx, ms) => new Promise((resolve) => cx.timer.after(ms, () => resolve()));
 
 const NOT_INSTALLED = "cockpit is not installed in this Herdr home";
+/** The GitHub repository cockpit installs and updates from, and the branch its releases are cut on. */
+export const REPO = "david-cote-pantalone/cockpit";
+export const BRANCH = "linux-fixes";
 const READ_ONLY = "the remote cockpit client is read-only; this action needs a local cockpit installation";
 const REMOTE_READS = new Set(["ping", "view", "search", "fetch", "events", "history", "shown"]);
 const APPS = new Set(["inbox", "todo", "runbook", "meetings", "mail", "monitor", "routines", "show"]);
@@ -135,7 +138,7 @@ export const remoteMachine = () => installed?.value?.machine ?? null;
 export async function install() {
   if (installed && Date.now() - installed.at < 3000) return installed.value;
   const text = await readTextFile(`${appHome()}/cockpit.json`);
-  if (!text) throw new Error(`${NOT_INSTALLED}: run \`cockpit app install\`, or install cockpit first: github.com/quaresc/cockpit#install`);
+  if (!text) throw new Error(`${NOT_INSTALLED}: run \`cockpit app install\`, or install cockpit first: github.com/${REPO}#install`);
   const value = installed?.text === text ? installed.value : JSON.parse(text);
   if (value.machine !== undefined && (typeof value.machine !== "string" || !value.machine.trim() || typeof value.host !== "string" || !value.host.trim())) {
     throw new Error("a remote cockpit install needs a machine and host");

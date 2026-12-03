@@ -564,8 +564,8 @@ impl Doctor {
         if !registered.is_empty() && Path::new(registered).is_dir() {
             ok("install.plugin", &format!("herdr plugin at {registered}"));
         } else {
-            fail("install.plugin", "herdr plugin not installed → herdr plugin install quaresc/cockpit/herdr --yes")
-                .run("herdr plugin install quaresc/cockpit/herdr --yes");
+            let install = format!("{} --yes", cockpit_update::herdr_install());
+            fail("install.plugin", &format!("herdr plugin not installed → {install}")).run(install);
         }
         let linked = readlink(&self.link);
         if linked == *registered {
@@ -747,11 +747,11 @@ impl Doctor {
             }
         }
         if installed.is_empty() {
-            let line = "Claude plugin not installed → /plugin install cockpit --marketplace quaresc/cockpit";
+            let line = format!("Claude plugin not installed → {}", cockpit_update::claude_install());
             if is_default {
-                fail("claude.plugin", line);
+                fail("claude.plugin", &line);
             } else {
-                warn("claude.plugin", line);
+                warn("claude.plugin", &line);
             }
         } else {
             ok("claude.plugin", &format!("Claude plugin cockpit {installed}"));

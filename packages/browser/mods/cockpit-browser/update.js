@@ -13,7 +13,7 @@ import { ago } from "./fresh.js";
 import { tokens, alpha, TEXT, RADIUS, Icon, Button, Spinner, Mono, Toggle, Badge } from "./ui.js";
 import { MOD } from "./mod.js";
 
-const RELEASES = "https://github.com/david-cote-pantalone/cockpit/releases/tag/v";
+const RELEASES = `https://github.com/${hub.REPO}/releases/tag/v`;
 
 /** An install this window started, followed again by the dialog the mod's reload in the middle of it makes anew. */
 const FLOW = "cockpit.update.flow";
@@ -654,7 +654,7 @@ export default class Update {
         .child(Button("update-next", { label: last ? "Done" : "Next", iconRight: last ? undefined : "chevron-right", size: "sm", kbd: "⏎", onClick: (_e, cx) => this.next(cx) }));
     }
     const said = this.error ?? this.step ?? (this.installable() ? "Updates the Herdr app and TUI, then restarts them." : "");
-    const releases = s?.latest ? `${RELEASES}${s.latest}` : "https://github.com/quaresc/cockpit/releases/latest";
+    const releases = s?.latest ? `${RELEASES}${s.latest}` : `https://github.com/${hub.REPO}/releases/latest`;
     return row
       .child(words(said, this.error ? k.destructive : k.mutedFg))
       .when(this.phase === "installing", (e) => e.child(h_flex().gap(8).items_center().text_size(TEXT.sm).text_color(k.mutedFg).child(Spinner({ size: 13 })).child("Updating…")))
