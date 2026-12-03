@@ -5,6 +5,14 @@ Each version is tagged `v<version>` and has a GitHub release with these notes, b
 plugin, share the version with the apps (`herdr/tui/Cargo.toml`), whose binaries the release builds; the section for it
 must be here first.
 
+## 1.10.0-linux.2 (2026-12-03)
+
+1.10.0-linux.1 installing and repairing itself from github.com/david-cote-pantalone/cockpit instead of quaresc/cockpit.
+
+- Fix: install.sh installs the fork's latest release without `COCKPIT_REPO`, and its curl line, in it and in the README, reads it from the fork's `linux-fixes` branch
+- Fix: `cockpit setup`, its doctor fix and `/cockpit:setup` install the herdr plugin from the fork, pinned to the running version's tag (`herdr plugin install david-cote-pantalone/cockpit/herdr --ref v<version>`)
+- Fix: setup, doctor and `cockpit agents connect` name the fork's Claude plugin at the running version's tag (`/plugin install cockpit --marketplace david-cote-pantalone/cockpit#v<version>`), and the Herdr app's install card, its install guide link and the update dialog's release notes link point at the fork
+
 ## 1.10.0-linux.1 (2026-12-03)
 
 1.10.0 with what the fork carries over it, built and installed from github.com/david-cote-pantalone/cockpit. Upstream now has the fork's other Linux, show view and script fixes.
