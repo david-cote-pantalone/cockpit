@@ -92,7 +92,30 @@ const PROGRAMS = "cockpit.agent.programs";
 const MONO_LOGOS = new Set(["claude", "codex", "amp", "antigravity", "kimi", "kiro"]);
 
 const iconName = (name) => typeof name === "string" && /^[a-z0-9][a-z0-9-]*$/.test(name) ? name : null;
-const programIcon = (program) => typeof program?.icon === "string" ? iconName(program.icon.replace(/^.*\//, "").replace(/\.svg$/, "")) : null;
+// Herdr's program icons are a handful of paths: each is turned into a name once, not on every logo drawn.
+const icons = new Map();
+const programIcon = (program) => {
+  const icon = program?.icon;
+  if (typeof icon !== "string") return null;
+  if (!icons.has(icon)) icons.set(icon, iconName(icon.replace(/^.*\//, "").replace(/\.svg$/, "")));
+  return icons.get(icon);
+};
+
+// Each program table, indexed by icon name once: the first program with a name, as a scan of the table finds it.
+const byIcon = new WeakMap();
+function programNamed(programs, name) {
+  if (!programs.length) return undefined;
+  let named = byIcon.get(programs);
+  if (!named) {
+    named = new Map();
+    for (const p of programs) {
+      const n = programIcon(p);
+      if (n && !named.has(n)) named.set(n, p);
+    }
+    byIcon.set(programs, named);
+  }
+  return named.get(name);
+}
 
 /** The hub's useful icon, else Herdr's program icon, else its neutral agent mark. */
 export function iconOf(x) {
@@ -101,8 +124,19 @@ export function iconOf(x) {
   return own && own !== "agent" ? own : programIcon(x?.program) ?? "agent";
 }
 
+// Herdr's program table once loaded: shared() hands out a new copy on each read, so it is kept here, where every logo
+// finds the same table and its index.
+let programRows = null;
+function programTable() {
+  if (programRows) return programRows;
+  const rows = shared(PROGRAMS)?.rows;
+  if (Array.isArray(rows)) programRows = rows;
+  return rows ?? [];
+}
+
 /** Loads Herdr's program metadata once per window, retrying a failed read after a minute. */
 function loadPrograms() {
+  if (programRows) return;
   const kept = shared(PROGRAMS);
   if (kept?.rows || Date.now() - (kept?.at ?? 0) < 60_000) return;
   try {
@@ -112,10 +146,10 @@ function loadPrograms() {
 }
 
 /** The logo's path and drawing kind, using Herdr's program table for brand colours. */
-export function agentLogoSpec(x, { mono = layoutName() === "cockpit-chat" && CHAT_LOGO_STYLE === "tinted", programs = shared(PROGRAMS)?.rows ?? [] } = {}) {
+export function agentLogoSpec(x, { mono = layoutName() === "cockpit-chat" && CHAT_LOGO_STYLE === "tinted", programs = programTable() } = {}) {
   const name = iconOf(x);
   const own = x?.program;
-  const program = programIcon(own) === name ? own : programs.find((p) => programIcon(p) === name);
+  const program = programIcon(own) === name ? own : programNamed(programs, name);
   return { name, path: mono && MONO_LOGOS.has(name) ? `mods/${MOD}/icons/agents/${name}.svg` : `icons/${name}.svg`, picture: !mono && program?.tint === false };
 }
 
