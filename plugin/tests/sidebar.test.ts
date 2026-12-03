@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { writeAtomic } from '../hooks/config'
+import { claudeDir, home, limitsFile, writeAtomic } from '../hooks/config'
 import type { Writer } from '../hooks/config'
 import { branchFacts, fitWork, fitWords } from '../hooks/sidebar'
 
@@ -18,7 +18,16 @@ test('the work row keeps the CI progress, tightening and shortening the repo fir
 test('a topic drops whole words to fit', async () => {
   expect(fitWords('ops 4120 runbook step 11', 24)).toBe('ops 4120 runbook step 11')
   expect(fitWords('ops 4120 runbook step 11', 22)).toBe('ops 4120 runbook step')
+  expect(fitWords('Workspace icon for claude', 24)).toBe('Workspace icon for')
   expect(fitWords('refactoring', 5)).toBe('refactoring')
+})
+
+test('a topic whose whole words would leave less than half the room is cut inside, with an ellipsis', async () => {
+  const cut = fitWords('review observability-tf#156', 24)
+  expect(cut).toBe('review observability-tf…')
+  expect(cells(cut) <= 24).toBe(true)
+  expect(fitWords('review terraform#1108', 24)).toBe('review terraform#1108')
+  expect(cells(fitWords('averyveryverylongsinglewordfirst then more', 12)) <= 12).toBe(true)
 })
 
 const PR = { repo: 'api', number: 2198, title: 'Daily quotas', url: 'https://github.com/acme/api/pull/2198', author: 'me', updatedAt: '2026-11-20T10:00:00Z', isDraft: false, isDirect: false, review: null, ci: 'FAILURE', branch: 'me/eng-412-daily-quotas' }
@@ -59,4 +68,21 @@ test('a move that fails leaves the last good limits.json and no stray file', asy
   expect(failed).toBe(true)
   expect(steps.includes('write /home/me/.cache/cockpit/limits.json')).toBe(false)
   expect(steps[2]?.startsWith('rm -f /home/me/.cache/cockpit/limits.json.')).toBe(true)
+})
+
+test("each config folder's limits go to a file of their own", async () => {
+  const env = (vars: Record<string, string>) => ({ env: { get: async (name: string) => vars[name] } }) as unknown as Parameters<typeof claudeDir>[0]
+  expect(await claudeDir(env({ HOME: '/home/me' }))).toBe('/home/me/.claude')
+  expect(await claudeDir(env({ USERPROFILE: '/users/me' }))).toBe('/users/me/.claude')
+  expect(await claudeDir(env({ HOME: '/home/me', CLAUDE_CONFIG_DIR: '/home/me/.claude-work/' }))).toBe('/home/me/.claude-work')
+  expect(limitsFile('/home/me/.claude-work')).toBe('limits/-home-me--claude-work.json')
+  expect(limitsFile('/home/me/.claude')).not.toBe(limitsFile('/home/me/.claude-work'))
+})
+
+test('the home is HOME, else USERPROFILE, else an error', async () => {
+  const envOf = (vars: Record<string, string>) => ({ env: { get: async (name: string) => vars[name] } }) as unknown as Parameters<typeof home>[0]
+  expect(await home(envOf({ HOME: '/home/me', USERPROFILE: '/users/me' }))).toBe('/home/me')
+  expect(await home(envOf({ USERPROFILE: '/users/me' }))).toBe('/users/me')
+  expect(await home(envOf({ HOME: '', USERPROFILE: '/users/me' }))).toBe('/users/me')
+  await expect(home(envOf({}))).rejects.toThrow('no home folder')
 })

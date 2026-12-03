@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::{agent, files, jsonedit};
+use crate::{accounts, agent, files, jsonedit};
 
 /// The version the options below arrive in: the one number to change at release.
 pub const NEXT: &str = "1.5.0";
@@ -25,6 +25,8 @@ pub enum Choices {
     Fixed(&'static [(&'static str, &'static str)]),
     /// The installed agents by id, and "" for the first one installed.
     Agents,
+    /// The Claude Code config folders with an account, written from `~`, and "" for the one cockpit runs with.
+    ClaudeAccounts,
 }
 
 /// What a text field takes.
@@ -148,6 +150,16 @@ pub const ALL: &[Setting] = &[
         description: "Start work, the inbox and one-off jobs start this agent when nothing else says which.",
         default: Def::Word(""),
         kind: Kind::Choice(Choices::Agents),
+    },
+    Setting {
+        key: "claude.default",
+        section: "Agents",
+        since: None,
+        title: "The default Claude Code account",
+        description: "Its limits show when no Claude session is in focus, and on the herdr sidebar. Each account is a Claude Code config \
+                      folder (CLAUDE_CONFIG_DIR); `claude.accounts` in the config names them.",
+        default: Def::Word(""),
+        kind: Kind::Choice(Choices::ClaudeAccounts),
     },
     toggle(
         "names",
@@ -450,6 +462,13 @@ fn offered(setting: &Setting, chromium: bool) -> Vec<(String, String)> {
         Kind::Choice(Choices::Agents) => std::iter::once((String::new(), "The first installed".to_string()))
             .chain(agent::all().into_iter().filter(agent::Agent::installed).map(|a| (a.id, a.name)))
             .collect(),
+        Kind::Choice(Choices::ClaudeAccounts) => std::iter::once((String::new(), "The one cockpit runs with".to_string()))
+            .chain(accounts::all().into_iter().map(|a| {
+                let folder = accounts::shown(&a.dir);
+                let label = if a.name == folder { folder.clone() } else { format!("{} ({folder})", a.name) };
+                (folder, label)
+            }))
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -535,7 +554,7 @@ fn checked_text(setting: &Setting, check: Check, blank: Option<&'static str>, te
                 _ => Err(format!("{title} takes a time of day, such as 08:30")),
             }
         }
-        Check::Folder if !(text.starts_with('/') || text == "~" || text.starts_with("~/")) => {
+        Check::Folder if !(text.starts_with('/') || text == "~" || text.starts_with("~/") || (cfg!(windows) && Path::new(text).is_absolute())) => {
             Err(format!("{title} is written from the root (/…) or from your home folder (~/…)"))
         }
         Check::Folder if expanded(text).is_dir() => Ok(text.to_string()),
@@ -689,9 +708,9 @@ fn set_value(value: &mut Value, key: &str, to: &Value) {
 }
 
 /// Whether saving this value takes the key out of config.json rather than writing it: the agent "the first
-/// installed" is no agent's id, so the file says nothing.
+/// installed" is no agent's id, nor "the one cockpit runs with" a folder, so the file says nothing.
 fn removes(setting: &Setting, value: &Value) -> bool {
-    matches!(setting.kind, Kind::Choice(Choices::Agents)) && value == ""
+    matches!(setting.kind, Kind::Choice(Choices::Agents | Choices::ClaudeAccounts)) && value == ""
 }
 
 /// The config's text with the option at `key` taken out, every other byte kept.
@@ -766,7 +785,6 @@ fn save_in(values: &[(&str, Value)], path: &Path, resolved: &Path, state: &Path)
 /// one: the file it points to is written. A write that fails leaves no temporary file behind.
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
     let linked = path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink());
     let target = if linked { std::fs::canonicalize(path)? } else { path.to_path_buf() };
     if let Some(dir) = target.parent() {
@@ -775,10 +793,7 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = target.with_file_name(format!(".config.json.{}-{n}.tmp", std::process::id()));
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
+    let written = crate::platform::private_file(std::fs::OpenOptions::new().write(true).create_new(true))
         .open(&tmp)
         .and_then(|mut file| file.write_all(text.as_bytes()))
         .and_then(|()| std::fs::rename(&tmp, &target));
@@ -1093,6 +1108,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn a_save_writes_each_kind_keeps_unknown_keys_and_only_its_owner_reads_the_file() {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
@@ -1141,6 +1157,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn a_linked_config_stays_a_link_and_a_failed_write_leaves_nothing() {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
@@ -1237,6 +1254,6 @@ mod tests {
         assert_eq!(option("meetingBrief.model")["by_hand"], true);
         let in_file = view["in_file"].as_array().unwrap();
         assert!(in_file.iter().any(|f| f["key"] == "agents.commands") && in_file.iter().any(|f| f["key"] == "usage.commands"));
-        assert!(view["path"].as_str().unwrap().ends_with(".config/cockpit/config.json"));
+        assert!(Path::new(view["path"].as_str().unwrap()).ends_with(".config/cockpit/config.json"));
     }
 }

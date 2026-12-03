@@ -5,33 +5,73 @@ Each version is tagged `v<version>` and has a GitHub release with these notes, b
 plugin, share the version with the apps (`herdr/tui/Cargo.toml`), whose binaries the release builds; the section for it
 must be here first.
 
-## 1.6.1-linux.5 (2026-12-01)
+## 1.10.0 (2026-12-01)
 
-- Fix: Cockpit Chat's column takes the free width, keeping its gap to the window and the side panel, instead of stopping at 760 px
-- Fix: a show view in the Herdr app keeps one pane: showing it again closes the pane it had, which in Cockpit Chat's hidden tab was never drawn, so each show split another copy
+- New: five of cockpit's views are mods of their own for the Herdr gallery, to put in a layout of your own: links, browser, show, review and hub (inbox, monitor, runbook, routines, todo, mail, meetings) (#142)
+- New: a mod copied without cockpit installed shows how to install it, in place (#142)
+- Changed: the gallery pictures, the layout's and each mod's, are cards drawn from the window's screenshots (#142)
 
-## 1.6.1-linux.4 (2026-11-30)
+## 1.9.1 (2026-12-01)
 
-- Fix: Focus and Open beside on Home in Cockpit Chat show the agent beside the board, in a hidden column like the Cockpit layout's, instead of leaving for its chat
+- Fix: the repositories a chat works in are found through quoted paths and chained commands (#140)
+- Fix: a chat session that starts without output is ended instead of left running (#140)
+- Fix: account folders show as they are stored, and a locked worktree is found through its real path (#140)
+- New: groundwork for Windows, the hub and the crates it uses build and pass their tests there; no Windows release yet (#140)
 
-## 1.6.1-linux.3 (2026-11-26)
+## 1.9.0 (2026-11-30)
 
-- Fix: Focus on Home in Cockpit Chat opens the agent's chat; it failed with "layout.show failed: no node home-agent", a column only the Cockpit layout has
+- New: the editor opens files in tabs, a single click in a temporary one, with find and replace, :line to go to a line, and a strip of what changed since the last commit (#138)
+- New: Go to file (⌘P) finds any file of the project as you type; name:12 goes to a line, ⌘⏎ puts @path in the chat (#138)
+- New: Search (⌃⌘6, ⌘⇧F) searches the project with ripgrep; Replace all shows every change as a diff first and can be undone (#138)
+- New: the Git panel replaces Changes: stage files or single hunks, commit, browse History as a branch graph and Refs, fetch, pull and push (#138)
+- New: Files filters the whole project, dims what git ignores, and makes, renames, duplicates and trashes files (#138)
+- New: Usage says whether each limit will last at the pace it is used, and where the tokens went by project, session and model (#138)
 
-## 1.6.1-linux.2 (2026-11-26)
+## 1.8.0 (2026-11-30)
 
-- Fix: Cockpit Chat draws the window's minimize, maximize and close buttons where the system has no title bar for it (Linux, Windows)
+- New: reload.sh takes --idle and --force in any order; --force reloads every Claude session, whatever cockpit it runs (#135)
+- New: a routine's run log opens in cockpit's reader instead of the pager, and follows a run that still writes (#135)
+- New: cockpit works in a copy of its layout under another name (#136, thanks @aryrabelo)
+- New: an agent waiting only on its background shells ("1 shell still running") stays working under an hourglass, with no Stop offered (#136, thanks @creatorofuniverses)
+- New: page and artifact requests written in French are recognised (#134, thanks @davidrlarochelle)
+- Fix: an artifact asked for is no longer refused when a background-task notification arrives before it is published (#134, thanks @davidrlarochelle)
+- Fix: a session starts without waiting on the cost read or the checkout lookup (#134, thanks @davidrlarochelle)
+- Fix: the brief's changes requested link opens a GitHub search that lists the PRs (#134, thanks @Aronnaxx)
+- Fix: in a show view, typing in a text box fires no shortcut, and each question keeps its own Something else box (#136, thanks @david-cote-pantalone)
+- Fix: on Linux, the window's controls sit in Cockpit Chat's top bar, and Home's Focus opens the agent's chat (#136, thanks @david-cote-pantalone)
+- Fix: the scripts work from a Herdr app terminal, where the app's socket used to stop update.sh halfway (#135, thanks @david-cote-pantalone)
+- Fix: the hub still lists processes when ps is slow or missing, reading them from the kernel (#135, thanks @LucasCoderT)
+- Fix: agent.next and agent.prev step through the agents in the order the sidebar draws them (#136, thanks @aryrabelo)
+- Fix: the sidebar and Home honour the saved pinned spaces after a restart (#136, thanks @creatorofuniverses)
+- Fix: a progress ring past half full draws its whole arc (#136)
 
-## 1.6.1-linux.1 (2026-11-26)
+## 1.7.4 (2026-11-30)
 
-1.6.1 with the fork's Linux fixes, built and installed from github.com/david-cote-pantalone/cockpit (versions 1.5.3-linux.1 to 1.5.3-linux.4 carried them on 1.5.3).
+- Fix: hiding a show view in the Herdr app closes only its own pane, never the one that has focus (#132)
+- Fix: the search and changes tools find the cockpit binary the same way the other hooks do (#132)
+- Fix: the plugin falls back to USERPROFILE when HOME is not set (#132)
 
-- Fix: the Herdr app on Linux, installed in `~/.local/share/herdr-app`, counts as a person, so merge, answering asks and Start work run from it
-- Fix: update.sh, reload.sh and the scripts on lib.sh drop a `HERDR_SOCKET_PATH` that names the Herdr app's socket, so their herdr calls work from a Herdr app terminal
-- Fix: letters typed in a show view's text boxes are typed, no longer taken as the view's keys (j/k, o, digits, ⏎)
-- Fix: each question in a show view has its own "Something else…" box, made when the view arrives, and ⏎ answers that question
-- Note: update checks, release notes and release binaries come from the fork's `linux-fixes` branch and releases instead of quaresc/cockpit
-- Note: a version's numbers compare by their leading digits, so `1.6.1-linux.1` sorts after `1.6.1`
+## 1.7.3 (2026-11-30)
+
+- Fix: on Linux, the Herdr app's clicks work again: saving a setting, Start work and answering an agent no longer fail on "cockpit cannot tell whether a person sent this" (#128, thanks @qiisandi and @WelshProgrammer)
+- Fix: the hub no longer resends a whole view when only its sources' build time moved, which kept the Herdr app busy on every refresh, a core at 100% on Linux (#130, thanks @WelshProgrammer)
+
+## 1.7.2 (2026-11-30)
+
+- Fix: the update dialog opens on the notes and Install at once instead of waiting on "Reading what is published…"; opened from the notification, Install no longer waits for the notes (#126)
+
+## 1.7.1 (2026-11-30)
+
+- New: Cockpit Chat says "Runs on <machine>" for an agent on another machine, whose transcript is not on this one, instead of "Nothing said yet" (#123)
+- Fix: Start work lists only the repos folder's checkouts, not the linked worktrees made beside them (#122)
+
+## 1.7.0 (2026-11-30)
+
+- New: several Claude Code accounts on one machine, one per config folder (CLAUDE_CONFIG_DIR): Cockpit settings shows each account's limits, Home shows those of the account in front, and a new setting picks the default account (#118)
+- Fix: the fetcher's herdr space is labelled "fetcher" with an icon and keeps that name, instead of being renamed after the Claude Code session in it (#113)
+- Fix: a review's tab is named with the review icon and the repo and number, and a long agent name in the herdr sidebar is cut inside with "…" instead of losing all but its first word (#114)
+- Fix: the inbox reads every review request instead of the first 60, so bots no longer cut the people's off; the bots' requests fold under Review, and f shows all, yours, the team's or the bots' (#115)
+- Fix: a session started outside the repos folder follows its own folder again after a visit to another repo, so its agent row and the same-branch warning name the right checkout (#116)
 
 ## 1.6.1 (2026-11-26)
 

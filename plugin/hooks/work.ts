@@ -20,7 +20,10 @@ async function roots($: $) {
   const dir = await home($)
   const tilde = (path: string) => (path.startsWith(`${dir}/`) ? `~${path.slice(dir.length)}` : path)
   const reposDir = (await loadConfig($)).reposDir
-  const pattern = [reposDir, `${dir}/.herdr/worktrees`].flatMap(f => [f, tilde(f)]).map(escape).join('|')
+  // The session's own folder too, so one started outside the repos folder can come back to it after a visit to another repo.
+  const own = (await Promise.resolve($.session.cwd()).catch(() => null)) ?? undefined
+  const folders = [reposDir, `${dir}/.herdr/worktrees`, ...(own && own !== dir && own !== reposDir ? [own] : [])]
+  const pattern = folders.flatMap(f => [f, tilde(f)]).map(escape).join('|')
   return { reposDir, pattern, dir }
 }
 
@@ -53,7 +56,9 @@ async function checkoutOf($: $, path: string): Promise<Work | null> {
 async function follow($: $, path: string) {
   const current = await read($, work)
   const found = await checkoutOf($, path)
-  if (found && (found.dir !== current?.dir || found.repo !== current.repo)) await update($, work, () => found)
+  if (!found || (found.dir === current?.dir && found.repo === current.repo)) return
+  // A checkout another lookup set while git ran is newer than this one: it stays.
+  await update($, work, now => (now?.dir === current?.dir && now?.repo === current?.repo ? found : now))
 }
 
 export async function trackWork($: $, args: Record<string, unknown>) {

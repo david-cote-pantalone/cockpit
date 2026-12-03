@@ -3,9 +3,9 @@
 // stopped, and the week's delivery. Built after jkuepker's Board; the agents come from the hub's `agents` view joined
 // with Herdr's live list, the PRs and numbers from the `home` view.
 
-import { div, image } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState } from "gpui-base";
-import { run, spaces, setShared, layout, readTextFile } from "herdr";
+import { run, spaces, setShared, layout } from "herdr";
 import { show } from "./sidebar.js";
 import { findNode } from "./status.js";
 import * as hub from "./hub.js";
@@ -22,7 +22,7 @@ import { Started } from "./doctor.js";
 import { openUsage, spendTile } from "./usage.js";
 import {
   tokens, TEXT, RADIUS, alpha, Icon, Spinner, Button, Kbd, TextField, Toaster, Flashes, Hover, AlertDialog, HubDown, openMenu,
-  Progress, Mono, dur, Chip, CountPill, StageHeading, Metric, Callout, ToneButton, Skeleton, StatTile, Card, Sparkline, AgentLogo,
+  Progress, Mono, dur, Chip, CountPill, StageHeading, Metric, Callout, ToneButton, Skeleton, StatTile, Card, Sparkline, AgentLogo, installPanel,
 } from "./ui.js";
 
 // The agents, Home and queue views, followed once per window whichever copies ask (feed.js).
@@ -116,13 +116,8 @@ export default class Home {
     this.pinned = null;
     this.events = [];
     this.loadEvents(cx);
-    cx.spawn(async (cx) => {
-      try {
-        const { cache, home } = await hub.install();
-        const text = (await readTextFile(`${cache}/config.json`)) ?? (await readTextFile(`${home}/.config/cockpit/config.json`));
-        const spaces = text ? JSON.parse(text).spaces : null;
-        if (Array.isArray(spaces)) this.pinned = spaces.map((s) => (typeof s === "string" ? s : s.name));
-      } catch {}
+    const onState = hub.followPinnedSpaces(cx, (spaces, cx) => {
+      this.pinned = spaces;
       cx.notify();
     });
     this.sub = following(
@@ -138,6 +133,7 @@ export default class Home {
         cx.notify();
       },
       (state, cx) => {
+        onState(state, cx);
         this.status = state;
         // It stays until the hub answers: the retries between say "connecting" and would make the panel blink.
         if (state === "live") this.notInstalled = false;
@@ -671,81 +667,14 @@ export default class Home {
       .child(this.toasts.render() ?? div());
   }
 
-  /** No cockpit in this Herdr home (the layout copied on its own): what cockpit is and the two ways to install it. */
+  /** No cockpit in this Herdr home (the layout copied on its own): ui.js's panel, with this view's toasts. */
   installPanel(k) {
-    const command = (id, text) =>
-      h_flex()
-        .id(id)
-        .gap(8)
-        .px(10)
-        .py(6)
-        .items_center()
-        .rounded(RADIUS.md)
-        .border_1()
-        .border_color(k.border)
-        .bg(k.muted)
-        .child(div().flex_1().min_w(0).font_family("JetBrains Mono").text_size(TEXT.xs).text_color(k.foreground).child(text))
-        .child(
-          Button(`${id}-copy`, {
-            icon: "copy",
-            variant: "ghost",
-            size: "icon-sm",
-            tooltip: "Copy",
-            onClick: (_e, cx) => {
-              cx.write_to_clipboard(text);
-              this.toasts.push(cx, "Copied", { kind: "success", description: text });
-            },
-          }),
-        );
-    const way = (id, title, lines) =>
-      Card({ id, title, children: [v_flex().gap(6).children(lines.map((line, i) => command(`${id}-${i}`, line)))], padding: 14, gap: 10 });
     return div()
       .id("home-root")
       .size_full()
       .relative()
       .bg(k.background)
-      .child(
-        v_flex()
-          .id("home-install")
-          .size_full()
-          .overflow_y_scrollbar()
-          .items_center()
-          .child(
-            v_flex()
-              .w_full()
-              .max_w(620)
-              .px(28)
-              .py(48)
-              .gap(18)
-              .child(
-                h_flex()
-                  .gap(14)
-                  .items_center()
-                  .child(image("mods/cockpit/cockpit.svg").w(44).h(44).flex_none())
-                  .child(
-                    v_flex()
-                      .gap(2)
-                      .child(div().text_size(TEXT.xl).font_semibold().text_color(k.foreground).child("cockpit isn't installed"))
-                      .child(div().text_size(TEXT.sm).text_color(k.mutedFg).child("This layout is the front of cockpit, which needs its own install.")),
-                  ),
-              )
-              .child(
-                div()
-                  .text_size(TEXT.base)
-                  .text_color(k.foreground)
-                  .child("cockpit puts every coding agent beside its work: whose move it is, its ticket, PR, CI and deploy, with your inbox, runbooks, meetings and releases one key away."),
-              )
-              .child(way("install-claude", "In Claude Code", ["/plugin install cockpit --marketplace quaresc/cockpit", "/cockpit:setup"]))
-              .child(way("install-shell", "With any other agent, in a shell", ["curl -fsSL https://raw.githubusercontent.com/quaresc/cockpit/main/install.sh | sh", "cockpit setup"]))
-              .child(
-                h_flex()
-                  .gap(10)
-                  .items_center()
-                  .child(Button("install-guide", { label: "Install guide", icon: "external", variant: "outline", size: "sm", onClick: () => hub.openUrl("https://github.com/quaresc/cockpit#install").catch(() => {}) }))
-                  .child(div().flex_1().text_size(TEXT.xs).text_color(k.dim).child("Home fills in by itself once setup is done; your agents stay in the sidebar meanwhile.")),
-              ),
-          ),
-      )
+      .child(installPanel(k, { what: "layout", onCopy: (cx, text) => this.toasts.push(cx, "Copied", { kind: "success", description: text }) }))
       .child(this.toasts.render() ?? div());
   }
 

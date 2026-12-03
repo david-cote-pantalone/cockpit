@@ -20,7 +20,7 @@ import { CHAT_SUBJECT, CHAT_PIN, CHAT_ASK, pinChat, frontAgent } from "./screens
 import { childTerminals } from "./fleet.js";
 import { followInReview } from "./review.js";
 import { showWhere } from "./projects.js";
-import { windowsWords } from "./usage.js";
+import { windowsWords, forAccount } from "./usage.js";
 import { Started } from "./doctor.js";
 import { ChatStart } from "./chatstart.js";
 import { modelName, pickChips, modeOf, modeChoices, unaskedModes, asksLess, nextMode } from "./picks.js";
@@ -241,6 +241,13 @@ export function runningWord(row) {
   const kinds = new Set((row.tasks ?? []).filter((t) => t.state === "running").map((t) => t.kind));
   const what = kinds.size === 1 && kinds.has("background") ? "background job" : kinds.size === 1 && kinds.has("workflow") ? "workflow" : "subagent";
   return `${n} ${what}${n > 1 ? "s" : ""} running`;
+}
+
+/** The machine an agent runs on when its terminal is another machine's (`runner/t7`) and this hub reads it from here, so
+ * its transcript is not on this one; null otherwise, a remote desk's rows included since their own hub reads them. */
+export function elsewhere(row) {
+  const address = String(row?.terminal ?? "").replace(/^app:/, "");
+  return !row?.remote && address.includes("/") ? address.slice(0, address.indexOf("/")) : null;
 }
 
 /** Seconds between two RFC 3339 stamps, or null when either is missing or unreadable. */
@@ -1001,6 +1008,12 @@ export default class Chat {
       if (text.startsWith("/") && this.row() && !this.session()) this.mirrorType(text, cx, (cx) => this.pressKeys(["enter"], cx, () => (this.mirror = null)));
     }
     else if (c === "chat:pr:open") this.row()?.pr?.url && openUrl(this.row().pr.url);
+    // Go to file's ⌘⏎: a mention added to what the box holds, never sent.
+    else if (c.startsWith("chat:insert:")) {
+      const was = this.input.value();
+      this.input.set_value(`${was}${was && !/\s$/.test(was) ? " " : ""}${c.slice("chat:insert:".length)}`);
+      this.input.focus();
+    }
     cx.notify();
   }
 
@@ -2750,7 +2763,7 @@ export default class Chat {
       typeof seat.cost === "number" && seat.cost > 0 ? `~$${seat.cost.toFixed(2)} so far, estimated` : null,
     ].filter(Boolean).join(" · ");
     // What the model answers with, where it works, and how much of the agent's limits are used, as its agent reports them.
-    const limits = windowsWords(this.model.value?.quota, row?.agent || row?.program);
+    const limits = windowsWords(forAccount(this.model.value?.quota, row), row?.agent || row?.program);
     // The model, its effort level and fast mode, as its agent offers them; a terminal's from what its transcript says.
     const ran = live ? null : (this.value?.session ?? null);
     const subject = row ?? (live ? {} : null);
@@ -2990,7 +3003,11 @@ export default class Chat {
       : !row
         ? nobody()
         : rows.length === 0
-          ? v_flex().flex_1().min_h(0).items_center().justify_center().child(Empty({ icon: "message-square", title: "Nothing said yet", description: "Its transcript is empty, or it has only just started." }))
+          ? v_flex().flex_1().min_h(0).items_center().justify_center().child(
+              elsewhere(row)
+                ? Empty({ icon: "message-square", title: `Runs on ${elsewhere(row)}`, description: "Its transcript is on that machine, not this one." })
+                : Empty({ icon: "message-square", title: "Nothing said yet", description: "Its transcript is empty, or it has only just started." }),
+            )
           : div()
               .id("chat-body")
               .relative()

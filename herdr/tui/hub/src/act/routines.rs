@@ -13,7 +13,7 @@ use super::{Ctx, arg, opt};
 use crate::routines::{self as runner, HandRun, Setup, now_ms};
 use crate::store::{self, Store};
 use crate::value::{Res, cut, quote, text, truthy};
-use cockpit_core::{agent, frontend};
+use cockpit_core::{agent, files, frontend};
 
 fn slug(args: &[Value]) -> Res<String> {
     let slug = text(arg(args, 0)?);
@@ -281,7 +281,8 @@ pub fn edit(ctx: &mut Ctx, args: &[Value]) -> Res {
     Ok(())
 }
 
-/// A run's whole output in the pager, in a tab of the actions space: the given run, else the last one.
+/// A run's whole output in cockpit's reader (`cockpit show`), in a tab of the actions space: the given run, else the
+/// last one.
 pub fn output(ctx: &mut Ctx, args: &[Value]) -> Res {
     let slug = slug(args)?;
     let setup = Setup::live();
@@ -291,10 +292,36 @@ pub fn output(ctx: &mut Ctx, args: &[Value]) -> Res {
     if !Path::new(&path).is_file() {
         return Err(format!("{slug}'s run left no output"));
     }
-    let shown = path.to_string_lossy().into_owned();
-    in_tab(ctx, &setup.runs.to_string_lossy(), &format!("⟳ {slug} output"), &format!("${{PAGER:-less}} {}", quote(&shown)))?;
+    let label = format!("⟳ {slug} output");
+    let name = format!("routine-{slug}-output");
+    let dir = files::cache().join("show");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // A tab still open on an earlier run redraws with this one.
+    files::write(&dir.join(format!("{name}.json")), &output_view(&label, &path, now_ms())).map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "cockpit".into());
+    in_tab(ctx, &setup.runs.to_string_lossy(), &label, &output_line(&exe, &name))?;
     Ok(())
 }
+
+/// The reader command typed into the new tab's shell.
+fn output_line(exe: &str, name: &str) -> String {
+    // shortcut: assumes the Windows tab uses PowerShell, upgrade when herdr reports its shell.
+    #[cfg(windows)]
+    // `; exit` closes the tab with the reader, as `exec` does on Unix.
+    return format!("& {} show {}; exit", cockpit_core::platform::ps_quote(exe), cockpit_core::platform::ps_quote(name));
+    #[cfg(unix)]
+    format!("exec {} show {}", quote(exe), quote(name))
+}
+
+/// The reader's view of a run's output: a log block over its file, read again every few seconds so a run that still
+/// writes keeps coming.
+fn output_view(title: &str, path: &Path, now: u64) -> Value {
+    let command = format!("cat {}", quote(&path.to_string_lossy()));
+    json!({"title": title, "blocks": [{"type": "log", "command": command, "every": 3, "lines": OUTPUT_LINES}], "at": now})
+}
+
+/// How many lines of a run's output the reader keeps.
+const OUTPUT_LINES: u64 = 20_000;
 
 /// The run of this id, else the last one.
 fn run_of(doc: &Value, slug: &str, id: &Value) -> Res<Value> {
@@ -595,6 +622,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn the_cleanup_template_removes_only_merged_idle_worktrees_and_says_when_it_could_not() {
         let (dir, _, _) = world();
         let repos = dir.path().join("repos");
@@ -710,8 +738,16 @@ mod tests {
         assert!(refused.starts_with("kept auto/r-1 (1 uncommitted change"), "{refused}");
         assert!(wt.join("draft.md").is_file(), "never forced");
         std::fs::remove_file(wt.join("draft.md")).unwrap();
-        assert_eq!(clean(&mut store, Some("r"), Some("1"), 6).unwrap(), "removed 1 run worktree");
-        assert!(!wt.exists());
+        #[cfg(unix)]
+        {
+            assert_eq!(clean(&mut store, Some("r"), Some("1"), 6).unwrap(), "removed 1 run worktree");
+            assert!(!wt.exists());
+        }
+        #[cfg(windows)]
+        {
+            assert!(clean(&mut store, Some("r"), Some("1"), 6).unwrap_err().contains("cannot tell what runs in it"));
+            assert!(wt.exists());
+        }
     }
 
     #[test]
@@ -742,5 +778,92 @@ mod tests {
         assert_eq!(run_of(&doc, "s", &Value::Null).unwrap()["id"], "2");
         assert_eq!(run_of(&doc, "s", &json!("1")).unwrap()["id"], "1");
         assert_eq!(run_of(&doc, "t", &Value::Null).unwrap_err(), "t has not run yet");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_output_reader_line_runs_in_powershell_with_literal_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = dir.path().join("acme's tools & logs");
+        std::fs::create_dir(&tools).unwrap();
+        let exe = tools.join("cockpit.ps1");
+        std::fs::write(&exe, "$args | ConvertTo-Json -Compress").unwrap();
+        let name = "routine-nightly's-output";
+        let line = output_line(&exe.to_string_lossy(), name);
+        assert!(line.starts_with("& '") && line.ends_with("; exit"), "{line}");
+        let out = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &line])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(serde_json::from_slice::<Value>(&out.stdout).unwrap(), json!(["show", name]));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_output_reader_line_runs_the_reader_and_nothing_else_for_any_path_or_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("ran.txt");
+        let folders = ["acme ‘tools’ & $env_X", "100% (a) [b] {c} #d ~e !f ^g ,h ;i `j", "acme’s‚‛ ’; tools", "it's here"];
+        for (n, folder) in folders.iter().enumerate() {
+            let tools = dir.path().join(folder);
+            std::fs::create_dir(&tools).unwrap();
+            let exe = tools.join("cockpit.ps1");
+            // To a UTF-8 file: the console's own code page would turn the curly quotes of the name into plain ones.
+            let seen = dir.path().join("args.json");
+            std::fs::write(&exe, "[IO.File]::WriteAllText($env:SEEN, ($args | ConvertTo-Json -Compress))").unwrap();
+            let name = format!("routine-x’; Set-Content '{}' hi; ’-{n}-output", marker.display());
+            let line = output_line(&exe.to_string_lossy(), &name);
+            let out = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &line])
+                .env("SEEN", &seen)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{folder}: {}", String::from_utf8_lossy(&out.stderr));
+            assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&seen).unwrap()).unwrap(), json!(["show", name]), "{folder}");
+            assert!(!marker.exists(), "{folder}: the name ran as a command");
+        }
+    }
+
+    #[test]
+    fn the_output_log_command_reads_a_native_path_with_spaces_and_quotes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("acme's run output.log");
+        std::fs::write(&path, "demo output\n").unwrap();
+        let view = output_view("output", &path, 7);
+        let command = view["blocks"][0]["command"].as_str().unwrap();
+        let out = cockpit_core::platform::args(&mut std::process::Command::new(cockpit_core::platform::shell()), ["-c", command])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), "demo output\n");
+    }
+
+    #[test]
+    fn the_output_log_command_reads_paths_the_shell_would_otherwise_expand_or_run() {
+        let dir = tempfile::tempdir().unwrap();
+        for (n, name) in ["$HOME & 100%", "a;b (c) {d} [e]", "`x` !y ^z #w ~v", "it’s ‘q’ ,m =n +o @p"].iter().enumerate() {
+            let folder = dir.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            let path = folder.join(format!("run {n}.log"));
+            std::fs::write(&path, format!("demo {n}\n")).unwrap();
+            let view = output_view("output", &path, 7);
+            let command = view["blocks"][0]["command"].as_str().unwrap();
+            let out = cockpit_core::platform::args(&mut std::process::Command::new(cockpit_core::platform::shell()), ["-c", command])
+                .current_dir(dir.path())
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+            assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("demo {n}\n"), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_run_s_output_opens_in_the_reader_as_a_log_that_follows_the_file() {
+        let view = output_view("⟳ nightly output", Path::new("/runs/nightly/1 b.log"), 7);
+        assert_eq!(view["title"], "⟳ nightly output");
+        assert_eq!(view["blocks"][0]["type"], "log");
+        assert_eq!(view["blocks"][0]["command"], "cat '/runs/nightly/1 b.log'");
     }
 }

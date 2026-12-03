@@ -2,6 +2,7 @@
 //! templates the config's `agents.commands` overrides. A template argument whose `{prompt}`, `{session}` or `{model}`
 //! has no value is dropped whole, so `start(None)` opens the agent at its prompt and `"-i {prompt}"` goes as one.
 
+use crate::platform;
 use std::path::Path;
 
 use serde_json::Value;
@@ -1492,8 +1493,7 @@ pub fn model_in(value: &Value, agent: &Agent) -> Option<String> {
 }
 
 fn runs(p: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    p.is_file() && p.metadata().is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+    platform::executable(p)
 }
 
 impl Agent {
@@ -1513,14 +1513,17 @@ impl Agent {
             return self.bin.clone();
         }
         let home = files::home();
-        let mut first = vec![home.join(".local/bin").join(&self.bin)];
+        let mut first = vec![home.join(".local/bin").join(platform::exe_name(&self.bin))];
         let mut last: Vec<std::path::PathBuf> = vec![];
         match self.id.as_str() {
-            "claude" => first.insert(0, home.join(".claude/local/claude")),
+            "claude" => first.insert(0, home.join(".claude/local").join(platform::exe_name("claude"))),
             "codex" => last.push("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex".into()),
             _ => {}
         }
+        #[cfg(unix)]
         let on_path = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).map(|d| d.join(&self.bin)).collect::<Vec<_>>()).unwrap_or_default();
+        #[cfg(windows)]
+        let on_path = platform::which(&self.bin);
         first.into_iter().chain(on_path).chain(last).find(|p| runs(p)).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| self.bin.clone())
     }
 
@@ -1552,7 +1555,10 @@ impl Agent {
     /// What to type for it in a shell: its bare name when that is what PATH finds, else its full path.
     pub fn command(&self) -> String {
         let path = self.path();
+        #[cfg(unix)]
         let on_path = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(&self.bin)).find(|p| runs(p)));
+        #[cfg(windows)]
+        let on_path = platform::which(&self.bin);
         if on_path.is_some_and(|p| p.to_string_lossy() == path) { self.bin.clone() } else { path }
     }
 
@@ -1953,6 +1959,10 @@ pub struct Reports {
     pub account: &'static str,
     /// The account line when those files say it is signed out.
     pub signed_out: &'static str,
+    /// The account line of one of several accounts on this machine, `{folder}` its config folder.
+    pub account_in: &'static str,
+    /// That line when the folder's files say it is signed out.
+    pub signed_out_in: &'static str,
 }
 
 const REPORTS: &[(&str, Reports)] = &[
@@ -1964,13 +1974,34 @@ const REPORTS: &[(&str, Reports)] = &[
             sources: &[("claude-statusline", "Claude Code's status line"), ("claude-stream", "a session cockpit drives")],
             account: "This machine's Claude Code: {account}",
             signed_out: "This machine's Claude Code is not signed in to a Claude account",
+            account_in: "Claude Code in {folder}: {account}",
+            signed_out_in: "Claude Code in {folder} is not signed in to a Claude account",
         },
     ),
-    ("codex", Reports { short: "Codex", letter: "X", sources: &[("codex-rollout", "Codex's session log")], account: "ChatGPT {plan} plan", signed_out: "" }),
+    (
+        "codex",
+        Reports {
+            short: "Codex",
+            letter: "X",
+            sources: &[("codex-rollout", "Codex's session log")],
+            account: "ChatGPT {plan} plan",
+            signed_out: "",
+            account_in: "",
+            signed_out_in: "",
+        },
+    ),
     // GitHub's own quota of the Copilot plan, read through `gh` with the sign-in it already has.
     (
         "copilot",
-        Reports { short: "Copilot", letter: "G", sources: &[("copilot-gh", "GitHub, through gh")], account: "GitHub Copilot {plan} plan", signed_out: "" },
+        Reports {
+            short: "Copilot",
+            letter: "G",
+            sources: &[("copilot-gh", "GitHub, through gh")],
+            account: "GitHub Copilot {plan} plan",
+            signed_out: "",
+            account_in: "",
+            signed_out_in: "",
+        },
     ),
 ];
 

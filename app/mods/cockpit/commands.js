@@ -9,6 +9,7 @@ import { shownScreen } from "./front.js";
 import { follow } from "./notify.js";
 import { openUpdate } from "./update.js";
 import { openCode } from "./code.js";
+import { openGoto } from "./goto.js";
 import { openSettings } from "./doctor.js";
 import { openUsage } from "./usage.js";
 import { openStart } from "./start.js";
@@ -16,6 +17,7 @@ import { keyed, take } from "./person.js";
 import { openMenu } from "./ui.js";
 import { undoToast } from "./agentsui.js";
 import { projectPanels } from "./projects.js";
+import { MOD } from "./mod.js";
 
 /** The view that runs the window's commands in each layout: always shown there, and only once. */
 export const RUNNER = { cockpit: "status", "cockpit-chat": "chat-top" };
@@ -73,6 +75,8 @@ export const CATALOGUE = [
   entry("cockpit.next:blocked", "Next blocked agent", "circle-dot", "Agents", "needs you"),
   entry("cockpit.next:done", "Next finished agent", "circle-check", "Agents", "done"),
   entry("cockpit.recap", "Recap the agents", "sparkles", "Agents", "whose move stages summary"),
+  entry("cockpit.search", "Search the project", "search", "Window", "find grep replace text in files"),
+  entry("cockpit.goto", "Go to file…", "search", "Window", "open file quick find fuzzy name path"),
   entry("cockpit.usage", "Usage and limits", "gauge", "Agents", "quota limits tokens spend estimate account plan"),
   entry("cockpit.start", "Start work…", "play", "Agents", "new agent worktree ticket pr prompt task branch"),
   entry("cockpit.resume", "Resume stopped agents", "play", "Agents", "restart reboot resume session"),
@@ -91,7 +95,8 @@ export const CATALOGUE = [
   entry("cockpit.panel:review", "Side panel: Review", "git-pull-request", "Side panel", "diff comments"),
   entry("cockpit.panel:runbook", "Side panel: Runbook", "book", "Side panel", "steps ticket"),
   entry("cockpit.panel:files", "Side panel: Files", "folder", "Side panel", "tree"),
-  entry("cockpit.panel:changes", "Side panel: Changes", "git-fork", "Side panel", "git diff"),
+  entry("cockpit.panel:changes", "Side panel: Git", "git-fork", "Side panel", "git diff changes commit history graph branches"),
+  entry("cockpit.panel:search", "Side panel: Search", "search", "Side panel", "find grep replace project text"),
   entry("cockpit.sidebar", "Sidebar", "panel-right", "Window", "pin drawer open close", { layouts: ["cockpit-chat"] }),
   entry("cockpit.new", "Start something new", "plus", "Window", "terminal agent space worktree tab", { layouts: ["cockpit-chat"] }),
   entry("cockpit.tabs", "Every tab, the ones that do not fit too", "app-window", "Window", "tabs more overflow switch", { layouts: ["cockpit-chat"] }),
@@ -226,7 +231,7 @@ export function runAction(action) {
 // The side panel
 
 /** The side panel's children by the names keys and the activity bar use. */
-export const PANELS = { show: "show", review: "review", runbook: "runbook-panel", files: "files", changes: "changes" };
+export const PANELS = { show: "show", review: "review", runbook: "runbook-panel", files: "files", changes: "changes", search: "search" };
 
 /**
  * The panel a name shows: cockpit's Files and Changes, which follow the projects the chat's agent works in, where the
@@ -284,7 +289,7 @@ export function togglePanel(name) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Overlays
 
-const PALETTE = { mod: "cockpit", kind: "popup", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 } };
+const PALETTE = { mod: MOD, kind: "popup", frame: "none", width: 1, height: 1, at: { x: 0, y: 0 } };
 
 /** When an open palette last answered `cockpit.palette` or `cockpit.keys` itself, so the runner opens none then. */
 export const ANSWERED = "cockpit.palette.closed";
@@ -302,7 +307,7 @@ export function togglePalette(cx, sheet = null) {
 
 /** The recap of every agent, on one of its tabs. */
 export function openRecap(tab) {
-  openOverlay({ mod: "cockpit", props: { app: "recap", popup: true, ...(tab ? { tab } : {}) }, kind: "dialog", width: 0.8, height: 0.8 });
+  openOverlay({ mod: MOD, props: { app: "recap", popup: true, ...(tab ? { tab } : {}) }, kind: "dialog", width: 0.8, height: 0.8 });
 }
 
 /** Herdr's own new menu: a terminal, an agent, a space, a worktree. */
@@ -490,7 +495,7 @@ function windowFor(key) {
       border: { width: 1, color: "border" },
       shadow: "lg",
       children: [
-        { type: "block", size: { px: 34 }, content: { mod: "cockpit", props: { app: "agent-head", place: "overlay", agent: address } } },
+        { type: "block", size: { px: 34 }, content: { mod: MOD, props: { app: "agent-head", place: "overlay", agent: address } } },
         { type: "block", content: { terminal: address } },
       ],
     },
@@ -587,9 +592,12 @@ const WINDOW = {
   // The name the sheet had: a key bound to it still opens it, on the checks it showed.
   diagnostics: (_a, _cx, ctx) => openSettings({ tab: "health", person: ctx.person }),
   usage: () => openUsage(),
+  goto: () => openGoto(),
+  // Search and Files take turns: the key goes back to the tree from the search.
+  search: () => openPanel(panelOpen() && (nodeOf("panel-body")?.active ?? shared(PANEL_CHILD)) === "search" ? "files" : "search"),
   start: () => openStart(),
-  kit: () => openOverlay({ mod: "cockpit", props: { app: "kit" }, kind: "window", key: "cockpit-kit", width: 0.85, height: 0.9 }),
-  "kit:": (tab) => openOverlay({ mod: "cockpit", props: { app: "kit", tab }, kind: "window", key: "cockpit-kit", width: 0.85, height: 0.9 }),
+  kit: () => openOverlay({ mod: MOD, props: { app: "kit" }, kind: "window", key: "cockpit-kit", width: 0.85, height: 0.9 }),
+  "kit:": (tab) => openOverlay({ mod: MOD, props: { app: "kit", tab }, kind: "window", key: "cockpit-kit", width: 0.85, height: 0.9 }),
   "code:open:": (path) => openCode(path),
 };
 

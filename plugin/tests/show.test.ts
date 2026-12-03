@@ -91,6 +91,24 @@ test("a view is its app terminal's, else the driven session's whose key its envi
   expect(await viewOwner(withEnv(undefined), undefined)).toBe(undefined)
 })
 
+test('an app view is told its own pane, so hiding it never closes another', async () => {
+  const done: string[][] = []
+  const fake = {
+    env: { get: async (name: string) => (name === 'HOME' ? HOME : undefined) },
+    fs: { stat: async () => Promise.reject(new Error('ENOENT')), read: async () => Promise.reject(new Error('ENOENT')), write: async () => {} },
+    session: { id: async () => 's1' },
+    process: {
+      run: async (argv: string[]) => {
+        done.push(argv)
+        return ran(0, '{"pane":"w1:t2:p7"}')
+      },
+    },
+  } as unknown as Parameters<typeof present>[0]
+  const here = { pane: 'app:t1', tab: 'tab', space: 'space', frontend: 'app', terminal: 't1', paneId: 'p1' } as const
+  await present(fake, 'quota', { title: 'Quota', at: 1, session: 's1', blocks: [{ type: 'markdown', text: 'x' }] }, here)
+  expect(done.some(argv => argv.includes('cockpit.show:pane:quota:w1:t2:p7'))).toBe(true)
+})
+
 test("showing a view again in the app closes its undrawn pane before splitting a new one", async () => {
   const files = new Map<string, string>()
   const did: string[] = []
