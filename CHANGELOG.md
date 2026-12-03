@@ -5,6 +5,17 @@ Each version is tagged `v<version>` and has a GitHub release with these notes, b
 plugin, share the version with the apps (`herdr/tui/Cargo.toml`), whose binaries the release builds; the section for it
 must be here first.
 
+## 1.10.0-linux.1 (2026-12-03)
+
+1.10.0 with what the fork carries over it, built and installed from github.com/david-cote-pantalone/cockpit. Upstream now has the fork's other Linux, show view and script fixes.
+
+- Fix: Focus and Open beside on Home in Cockpit Chat show the agent beside the board, in a hidden column like the Cockpit layout's, instead of leaving for its chat
+- Fix: Cockpit Chat's column takes the free width, keeping its gap to the window and the side panel, instead of stopping at 760 px
+- Fix: a show view in the Herdr app keeps one pane: showing it again closes the pane it had, which in Cockpit Chat's hidden tab was never drawn, so each show split another copy
+- Fix: the sidebar draws faster, so a busy window no longer stops it with "This view could not be re-rendered": an agent row's hover card is built only for the row under the pointer, each space's terminal lines once per draw, and an agent logo finds its program without scanning Herdr's program table
+- Note: update checks, release notes and release binaries come from the fork's `linux-fixes` branch and releases instead of quaresc/cockpit
+- Note: a version's numbers compare by their leading digits, so `1.10.0-linux.1` sorts after `1.10.0`
+
 ## 1.10.0 (2026-12-01)
 
 - New: five of cockpit's views are mods of their own for the Herdr gallery, to put in a layout of your own: links, browser, show, review and hub (inbox, monitor, runbook, routines, todo, mail, meetings) (#142)
