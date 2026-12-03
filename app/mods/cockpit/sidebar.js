@@ -508,7 +508,9 @@ export default class Sidebar {
       );
     const tracked = this.hover.track(row, id);
     const recap = r.recap?.text;
-    const card = v_flex()
+    // The card's body is built for the row under the pointer only: it opens after 650 ms of hover, and on_hover has
+    // redrawn the row as hovered by then. Building it for every row on every render cost most of the sidebar's time.
+    const card = !hovered ? div() : v_flex()
       .gap(8)
       .child(h_flex().gap(8).items_center().child(StageMark(`${id}-hc`, r.stage, { status: r.status, background: r.background })).child(AgentLogo(r, { size: 14 })).child(div().flex_1().font_semibold().child(r.title || r.address)).child(div().text_size(TEXT.xs).text_color(stageColor(r.stage)).child(stageAge(r, now))))
       .child(div().text_size(TEXT.sm).text_color(recap ? k.foreground : k.mutedFg).child(recap || (r.recap?.running ? "Recapping…" : r.said || "No recap yet: right-click › Recap.")))
@@ -703,7 +705,13 @@ export default class Sidebar {
     // Each space's terminal lines fold away, one space with its chevron or all of them from the header.
     const byAddress = new Map(this.agents.rows.map((r) => [r.address, r]));
     const folded = new Set(shared("cockpit.spaces.folded") ?? []);
-    const hasTerms = (s) => this.termRows(k, s, ps, byAddress, false).length > 0;
+    const lines = new Map();
+    const termsOf = (s, tree) => {
+      const key = `${s.id}:${tree}`;
+      if (!lines.has(key)) lines.set(key, this.termRows(k, s, ps, byAddress, tree));
+      return lines.get(key);
+    };
+    const hasTerms = (s) => termsOf(s, false).length > 0;
     const withLines = ordered.filter((r) => hasTerms(r.s));
     const allFolded = withLines.length > 0 && withLines.every((r) => folded.has(r.s.id));
     const head = SectionHeader("Spaces", {
@@ -722,7 +730,7 @@ export default class Sidebar {
         )
         .child(Button("space-new", { icon: "plus", variant: "ghost", size: "icon-sm", tooltip: hint("New space", "space.new"), onClick: () => run("space.new") })),
     });
-    const withTerms = (r) => [row(r), ...(folded.has(r.s.id) ? [] : this.termRows(k, r.s, ps, byAddress, r.tree))];
+    const withTerms = (r) => [row(r), ...(folded.has(r.s.id) ? [] : termsOf(r.s, r.tree))];
     if (!machineNames.length) return [head, ...ordered.flatMap(withTerms)];
     const out = [head];
     for (const m of [null, ...machineNames]) {
