@@ -5,6 +5,46 @@ Each version is tagged `v<version>` and has a GitHub release with these notes, b
 plugin, share the version with the apps (`herdr/tui/Cargo.toml`), whose binaries the release builds; the section for it
 must be here first.
 
+## 1.10.2-linux.1 (2026-12-08)
+
+1.10.2 with what the fork carries over it, built and installed from github.com/david-cote-pantalone/cockpit.
+
+From upstream 1.10.1 and 1.10.2:
+
+- Fix: an idle agent's row no longer shows the branch, PR and CI another session switched its checkout to, and an agent that moved to another checkout keeps its own transcript path
+- Fix: past 60 review requests, the inbox leaves out the oldest
+- Fix: Home's agent cards show their CPU and memory chip
+- Fix: a /todo or /cockpit of your own keeps working beside cockpit, and /clear no longer stops pane answers, refreshes and the heartbeat
+- Fix: a / command with a colon, an underscore or an accent typed in the chat no longer leaves half of it in the terminal, and a chat opened with a slash command shows its conversation
+- Fix: a to-do file with Windows line endings keeps them, and the runbook tells a live refresh from an ended one
+- New: experimental Windows builds upstream (the fork still releases Linux x86_64 only)
+
+Still carried by the fork:
+
+- Fix: Focus and Open beside on Home in Cockpit Chat show the agent in a column beside the board instead of leaving for its chat
+- Fix: Cockpit Chat's column takes the free width instead of stopping at 760 px
+- Fix: a show view in the Herdr app keeps one pane instead of splitting another copy each time it is shown
+- Fix: the sidebar draws faster: a hover card only for the hovered row, terminal lines once per draw, and program icons looked up once
+- Note: update checks, release notes, release binaries, install.sh, setup, doctor and their hints point at the fork, pinned to the running version's tag
+
+## 1.10.2 (2026-12-08)
+
+- Fix: an idle agent's row no longer shows the branch, PR and CI another session switched its checkout to (#158)
+- Fix: an agent that moved to another checkout keeps the path of its own transcript (#158)
+- Fix: past 60 review requests, the inbox leaves out the oldest instead of a set picked by relevance (#158)
+- Fix: Windows updates delete the folders they replace instead of leaving about 3 MB behind each time (#156)
+
+## 1.10.1 (2026-12-07)
+
+- Fix: Home's agent cards show their CPU and memory chip (#154)
+- Fix: a /todo or /cockpit of your own keeps working beside cockpit, and the session's refreshes still start (#154)
+- Fix: after /clear, pane answers, refreshes and the heartbeat start again (#154)
+- Fix: a / command with a colon, an underscore or an accent typed in the chat no longer leaves half of it in the terminal and swallows the next message (#154)
+- Fix: a chat opened with a slash command shows its conversation once the agent answers (#154)
+- Fix: a to-do file with Windows line endings keeps them (#147)
+- Fix: the runbook tells a live refresh from an ended one on every platform (#148)
+- New: experimental Windows builds of the CLI, hub, app mod and Claude plugin (#144, #146, #149)
+
 ## 1.10.0-linux.2 (2026-12-03)
 
 1.10.0-linux.1 installing and repairing itself from github.com/david-cote-pantalone/cockpit instead of quaresc/cockpit.
