@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { answerText, blueprintName, collectAnswers, isBlueprintFile, present, viewError, viewOwner } from '../hooks/show'
+import { answerText, answeredBlock, blueprintName, collectAnswers, isBlueprintFile, keepAnswers, present, viewError, viewOwner } from '../hooks/show'
 import { SHOW_CASES } from './fixtures/show-cases'
 
 const HOME = '/home/me'
@@ -62,6 +62,60 @@ test('each comment reaches the session and leaves the diff as it was', async () 
   expect(said).toEqual(['In the quota pane I commented on x:1: first', 'In the quota pane I commented on x:2: second'])
   expect(written.filter(p => p.endsWith('quota.json'))).toEqual([])
   expect(files.has(`${DIR}/quota.0.answer`)).toBe(false)
+})
+
+test('a view shown again keeps the answers its questions got, wherever they moved', async () => {
+  const pick = (prompt: string) => ({ type: 'choice', prompt, options: [{ label: 'a' }, { label: 'b' }] })
+  const before = [{ ...pick('Colour?'), answered: 'a' }, { type: 'confirm', summary: 'Ship?', id: 's', answered: 'Confirm' }]
+  const again = keepAnswers([pick('Size?'), pick('Colour?'), { type: 'confirm', summary: 'Ship now?', id: 's' }, { type: 'confirm', summary: 'Ship?' }], before)
+  expect(again.map(b => b.answered)).toEqual([undefined, 'a', 'Confirm', undefined])
+  expect(keepAnswers([{ type: 'choice', prompt: 'Colour?', options: [{ label: 'c' }] }], before)[0]!.answered).toBe(undefined)
+  const answer = { block: 0, type: 'choice', value: 'b', label: 'b', asked: 'Colour?', id: null }
+  expect(answeredBlock(again, answer)).toBe(1)
+  expect(answeredBlock([pick('Gone?')], answer)).toBe(undefined)
+  expect(answeredBlock(again, { block: 2, type: 'comment', value: {}, label: 'x' })).toBe(2)
+  expect(answerText('q', answer, pick('Size?'))).toBe('In the q pane I picked "b" for: Colour.')
+})
+
+test('an answer the session could not take stays and goes on a later tick, then marks its question', async () => {
+  const blocks = [{ type: 'markdown', text: 'new' }, { type: 'choice', prompt: 'Colour?', options: [{ label: 'a' }, { label: 'b' }] }]
+  const files = new Map<string, string>([[`${DIR}/ask.json`, JSON.stringify({ title: 'Ask', at: Date.now(), session: 's1', blocks })]])
+  files.set(`${DIR}/ask.0.answer`, JSON.stringify({ block: 0, type: 'choice', value: 'b', label: 'b', asked: 'Colour?', id: null, at: Date.now() / 1000 }))
+  const said: string[] = []
+  let isBusy = true
+  let mtime = 1
+  const fake = {
+    env: { get: async (name: string) => (name === 'HOME' ? HOME : undefined) },
+    fs: {
+      read: async (path: string) => {
+        const content = files.get(path)
+        if (content === undefined) throw new Error('ENOENT')
+        return content
+      },
+      write: async (path: string, body: string) => void files.set(path, body),
+      list: async () => [...files.keys()].map(path => ({ name: path.slice(DIR.length + 1), kind: 'file', size: 1, mtimeMs: mtime++, isLink: false })),
+    },
+    process: {
+      run: async (argv: string[]) => {
+        if (argv[0] === 'rm') files.delete(argv[2]!)
+        return ran(0)
+      },
+    },
+    prompt: {
+      submit: async ({ text }: { text: string }) => {
+        if (isBusy) throw new Error('the prompt did not enter the session')
+        said.push(text)
+      },
+    },
+  } as unknown as Parameters<typeof collectAnswers>[0]
+
+  await collectAnswers(fake, 's1')
+  expect(files.has(`${DIR}/ask.0.answer`)).toBe(true)
+  isBusy = false
+  await collectAnswers(fake, 's1')
+  expect(said).toEqual(['In the ask pane I picked "b" for: Colour.'])
+  expect(files.has(`${DIR}/ask.0.answer`)).toBe(false)
+  expect(JSON.parse(files.get(`${DIR}/ask.json`)!).blocks.map((b: { answered?: string }) => b.answered)).toEqual([undefined, 'b'])
 })
 
 test('a blueprint is one Mermaid flowchart per view, named after its session', async () => {

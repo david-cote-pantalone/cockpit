@@ -353,6 +353,30 @@ export async function viewOwner($: $, here: Here | undefined): Promise<string | 
   return key && /^[A-Za-z0-9_:-]+$/.test(key) ? key : undefined
 }
 
+const QUESTIONS = ['choice', 'confirm']
+
+/** The question a choice or confirm block asks, as its answer names it. */
+export function questionOf(block: Block | undefined) {
+  return (block?.prompt ?? block?.summary ?? block?.title ?? '') as string
+}
+
+/** Whether two blocks ask the same question: the same id when one is given, else the same words and options. */
+export function isSameQuestion(a: Block, b: Block) {
+  if (a.type !== b.type || !QUESTIONS.includes(a.type as string)) return false
+  if (a.id !== undefined || b.id !== undefined) return a.id === b.id
+  const labels = (x: Block) => JSON.stringify(((x.options ?? []) as Block[]).map(o => o?.label))
+  return questionOf(a) === questionOf(b) && labels(a) === labels(b)
+}
+
+/** A view shown again keeps the answers its questions already got, so the pane never asks them twice. */
+export function keepAnswers(blocks: Block[], before: Block[]) {
+  return blocks.map(b => {
+    if (typeof b.answered === 'string') return b
+    const answered = before.find(o => typeof o.answered === 'string' && isSameQuestion(o, b))?.answered
+    return answered === undefined ? b : { ...b, answered }
+  })
+}
+
 export async function show($: $, input: Record<string, unknown>, here: Here | undefined, cwd: string | undefined): Promise<{ result: string } | { deny: string }> {
   const error = viewError(input)
   if (error) return { deny: error }
@@ -369,6 +393,8 @@ export async function show($: $, input: Record<string, unknown>, here: Here | un
     url: input.url as string | undefined,
     terminal: await viewOwner($, here),
   }
+  const before = await readSpec($, name)
+  spec.blocks = keepAnswers(spec.blocks, before?.session === session ? before.blocks : [])
   // A metrics source is read by cockpit itself, through the observability server setup mapped; the others get their
   // first rows from this session's connectors before the pane opens.
   const cockpit = await cockpitCommand($)
@@ -484,10 +510,12 @@ export async function refreshSources($: $, session: string) {
   }
 }
 
-type Answer = { block: number; type: string; value: unknown; label: string }
+type Answer = { block: number; type: string; value: unknown; label: string; at?: number; asked?: string; id?: unknown }
 type Comment = { path: string; line: number; text: string }
 // Answers a block takes again and again: a diff's comments, a blueprint's change requests.
 const REPEATED = ['comment', 'review', 'blueprint']
+// How long an answer the session could not take yet stays to be tried again.
+const KEEP_ANSWER_MS = 30 * 60_000
 
 // What the person's answer says to the session, in their words.
 export function answerText(name: string, answer: Answer, block: Block | undefined) {
@@ -500,14 +528,29 @@ export function answerText(name: string, answer: Answer, block: Block | undefine
     const { node, text } = (answer.value ?? {}) as { node?: string; text?: string }
     return `In the blueprint, about «${answer.label}»${node && node !== answer.label ? ` (box ${node})` : ''}: ${text ?? ''}`
   }
-  const asked = (block?.prompt ?? block?.summary ?? block?.title ?? '') as string
+  const asked = answer.asked ?? questionOf(block)
   return answer.type === 'confirm'
     ? `In the ${name} pane I ${answer.value ? 'confirmed' : 'declined'}${asked ? `: ${asked.split('\n')[0]}` : ''}.`
     : `In the ${name} pane I picked "${answer.label}"${asked ? ` for: ${asked.replace(/[.?!:]$/, '')}` : ''}.`
 }
 
-// An answer the person gave in a pane becomes their next message to the session, once. A question's answer is written
-// back into the view so a redrawn pane does not ask again; a diff's comments and a blueprint's requests leave it as it is.
+/** The block a question's answer is about in the view as it is now, which a later call may have reordered. */
+export function answeredBlock(blocks: Block[], answer: Answer) {
+  const id = answer.id ?? undefined
+  if (!QUESTIONS.includes(answer.type) || (answer.asked === undefined && id === undefined)) return answer.block
+  const isIt = (b: Block | undefined) => b?.type === answer.type && (id !== undefined ? b.id === id : questionOf(b) === answer.asked)
+  if (isIt(blocks[answer.block])) return answer.block
+  const found = blocks.findIndex(isIt)
+  return found >= 0 ? found : undefined
+}
+
+// The answers being handed to the session now, so a tick that comes meanwhile leaves them alone.
+const handing = new Set<string>()
+
+// An answer the person gave in a pane becomes their next message to the session, once. Its file goes only once the
+// session took it: one it could not take is tried again on the next tick, for half an hour. A question's answer is
+// written back into the view so a redrawn pane does not ask again; a diff's comments and a blueprint's requests leave
+// it as it is.
 export async function collectAnswers($: $, session: string) {
   const dir = await showDir($)
   const listing = await $.fs.list(dir).catch(() => [])
@@ -515,17 +558,33 @@ export async function collectAnswers($: $, session: string) {
   const names = new Set((await specsOf($, session, listing)).map(s => s.name))
   for (const entry of listing) {
     const found = entry.name.match(/^([a-z0-9][a-z0-9-]*)\.(\d+)\.answer$/)
-    if (!found || !names.has(found[1]!)) continue
     const path = `${dir}/${entry.name}`
+    if (!found || !names.has(found[1]!) || handing.has(path)) continue
+    const name = found[1]!
     const answer = JSON.parse(await $.fs.read(path).catch(() => 'null')) as Answer | null
-    await $.process.run(['rm', '-f', path])
-    if (!answer) continue
-    const spec = await readSpec($, found[1]!)
-    const block = spec?.blocks[answer.block]
-    if (spec && block && !REPEATED.includes(answer.type)) {
-      spec.blocks[answer.block] = { ...block, answered: answer.label }
-      await writeSpec($, found[1]!, spec)
+    if (!answer) {
+      await $.process.run(['rm', '-f', path])
+      continue
     }
-    void $.prompt.submit({ text: answerText(found[1]!, answer, block) })
+    const before = await readSpec($, name)
+    const at = before ? answeredBlock(before.blocks, answer) : undefined
+    handing.add(path)
+    try {
+      await $.prompt.submit({ text: answerText(name, answer, at === undefined ? undefined : before?.blocks[at]) })
+    } catch {
+      const age = Date.now() - (typeof answer.at === 'number' ? answer.at * 1000 : Date.now())
+      if (age > KEEP_ANSWER_MS) await $.process.run(['rm', '-f', path])
+      continue
+    } finally {
+      handing.delete(path)
+    }
+    await $.process.run(['rm', '-f', path])
+    if (REPEATED.includes(answer.type)) continue
+    // The view as it is now: a call that came while the answer was handed over stays.
+    const spec = await readSpec($, name)
+    const n = spec ? answeredBlock(spec.blocks, answer) : undefined
+    if (!spec || n === undefined || !spec.blocks[n]) continue
+    spec.blocks[n] = { ...spec.blocks[n], answered: answer.label }
+    await writeSpec($, name, spec)
   }
 }

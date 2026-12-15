@@ -5,6 +5,11 @@ Each version is tagged `v<version>` and has a GitHub release with these notes, b
 plugin, share the version with the apps (`herdr/tui/Cargo.toml`), whose binaries the release builds; the section for it
 must be here first.
 
+## 1.10.2-linux.2 (2026-12-15)
+
+- Fix: an answer to a show question or confirm reaches the session even when it cannot take it at once: it stays on disk and is tried again for half an hour instead of being dropped, and the hub's log records each answer a pane sends
+- Fix: a show view shown again under the same pane name keeps the answers its questions already got, even when the call reorders them, instead of asking again
+
 ## 1.10.2-linux.1 (2026-12-08)
 
 1.10.2 with what the fork carries over it, built and installed from github.com/david-cote-pantalone/cockpit.

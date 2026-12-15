@@ -324,6 +324,9 @@ impl ShowApp {
         let mut answer = json!({"block": n, "type": kind, "value": value, "label": label, "at": at});
         if !matches!(kind, "comment" | "review") {
             answer["id"] = self.views[n].spec.get("id").cloned().unwrap_or(Value::Null);
+            if matches!(kind, "choice" | "confirm") {
+                answer["asked"] = crate::gui::asked(&self.views[n].spec).into();
+            }
             self.focus = None;
         }
         self.outbox.send(self.dir.join(format!("{}.{n}.answer", self.name)), answer);

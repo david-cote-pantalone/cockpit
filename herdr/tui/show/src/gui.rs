@@ -433,6 +433,12 @@ pub fn act_in(dir: &Path, action: &str, args: &[Value]) -> Option<Result<String,
     (action == "answer").then(|| answer(dir, name, args))
 }
 
+/// The question a choice or confirm block asks, kept in its answer so the answer finds its block in a view a later call
+/// reordered.
+pub fn asked(block: &Value) -> &str {
+    ["prompt", "summary", "title"].iter().find_map(|k| block[*k].as_str()).unwrap_or_default()
+}
+
 fn answer(dir: &Path, name: &str, args: &[Value]) -> Result<String, String> {
     // A view's answer is the person's: an agent's tools neither answer their own question nor comment for another's.
     cockpit_core::peer::person("a view is answered by a person, not by an agent's tools")?;
@@ -459,8 +465,10 @@ fn answer(dir: &Path, name: &str, args: &[Value]) -> Result<String, String> {
     let mut answer = json!({"block": n, "type": kind, "value": value, "label": label, "at": at});
     if matches!(kind, "choice" | "confirm") {
         answer["id"] = block.get("id").cloned().unwrap_or(Value::Null);
+        answer["asked"] = asked(block).into();
     }
     files::write(&path, &answer).map_err(|e| format!("the answer was not written: {e}"))?;
+    eprintln!("cockpit hub: show answer: {kind} on {name} block {n} written for its session");
     Ok(match kind {
         "comment" => format!("comment on {label} sent to the session"),
         "review" => "review sent to the session".into(),
@@ -602,10 +610,12 @@ mod tests {
         cockpit_core::peer::trusted();
         let root = tempfile::tempdir().unwrap();
         let dir = root.path();
-        files::write(&dir.join("q.json"), &json!({"title": "Q", "blocks": [{"type": "choice", "options": [{"label": "a"}, {"label": "b"}]}]})).unwrap();
+        let spec = json!({"title": "Q", "blocks": [{"type": "choice", "prompt": "Which one?", "options": [{"label": "a"}, {"label": "b"}]}]});
+        files::write(&dir.join("q.json"), &spec).unwrap();
         let ok = act_in(dir, "answer", &[json!("q"), json!(0), json!("choice"), json!("a"), json!("a")]).unwrap();
         assert_eq!(ok, Ok("answered: a".into()));
-        assert_eq!(files::load(&dir.join("q.0.answer")).unwrap()["value"], "a");
+        let written = files::load(&dir.join("q.0.answer")).unwrap();
+        assert_eq!((written["value"].as_str(), written["asked"].as_str()), (Some("a"), Some("Which one?")));
         assert!(act_in(dir, "answer", &[json!("q"), json!(0), json!("choice"), json!("b"), json!("b")]).unwrap().is_err());
         assert!(act_in(dir, "answer", &[json!("../x"), json!(0), json!("choice")]).unwrap().is_err());
         assert!(act_in(dir, "nope", &[]).is_none());

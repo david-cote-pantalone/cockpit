@@ -456,6 +456,10 @@ pub fn show(input: &Value, here: Option<&Here>, session: &str) -> Result<String,
     let asked = input["placement"].as_str().unwrap_or("right");
     let placement = if asked == "browser" { "right" } else { asked };
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut blocks = blocks;
+    if let Some(before) = files::load(&dir.join(format!("{name}.json"))).filter(|b| b["session"] == session) {
+        keep_answers(&mut blocks, before["blocks"].as_array().map_or(&[], Vec::as_slice));
+    }
     let mut spec = json!({"title": input["title"], "blocks": blocks, "at": crate::find::now_ms(), "session": session, "placement": placement, "cwd": cwd});
     if let Some(url) = input["url"].as_str() {
         spec["url"] = url.into();
@@ -499,6 +503,47 @@ pub fn show(input: &Value, here: Option<&Here>, session: &str) -> Result<String,
 /// Answers a block takes again and again: a diff's comments, a blueprint's change requests.
 const REPEATED: [&str; 3] = ["comment", "review", "blueprint"];
 
+/// The question a choice or confirm block asks.
+fn question_of(block: &Value) -> &str {
+    ["prompt", "summary", "title"].iter().find_map(|k| block[*k].as_str()).unwrap_or_default()
+}
+
+/// Whether two blocks ask the same question: the same id when one is given, else the same words and options.
+pub fn is_same_question(a: &Value, b: &Value) -> bool {
+    if a["type"] != b["type"] || !matches!(a["type"].as_str(), Some("choice" | "confirm")) {
+        return false;
+    }
+    if !a["id"].is_null() || !b["id"].is_null() {
+        return a["id"] == b["id"];
+    }
+    let labels = |x: &Value| x["options"].as_array().map(|o| o.iter().map(|o| o["label"].clone()).collect::<Vec<_>>());
+    question_of(a) == question_of(b) && labels(a) == labels(b)
+}
+
+/// A view shown again keeps the answers its questions already got, so the pane never asks them twice.
+pub fn keep_answers(blocks: &mut [Value], before: &[Value]) {
+    for b in blocks.iter_mut().filter(|b| !b["answered"].is_string()) {
+        if let Some(answered) = before.iter().find(|o| o["answered"].is_string() && is_same_question(o, b)).map(|o| o["answered"].clone()) {
+            b["answered"] = answered;
+        }
+    }
+}
+
+/// The block a question's answer is about in the view as it is now, which a later call may have reordered.
+pub fn answered_block(blocks: &[Value], answer: &Value) -> Option<usize> {
+    let kind = text(answer.get("type"));
+    let n = answer["block"].as_u64().map(|n| n as usize);
+    let (id, asked) = (&answer["id"], answer["asked"].as_str());
+    if !matches!(kind, "choice" | "confirm") || (asked.is_none() && id.is_null()) {
+        return n;
+    }
+    let is_it = |b: &Value| b["type"] == kind && if id.is_null() { Some(question_of(b)) == asked } else { &b["id"] == id };
+    if n.and_then(|n| blocks.get(n)).is_some_and(is_it) {
+        return n;
+    }
+    blocks.iter().position(is_it)
+}
+
 /// What the person's answer says to the agent, in their words.
 pub fn answer_text(name: &str, answer: &Value, block: Option<&Value>) -> String {
     let label = text(answer.get("label"));
@@ -515,7 +560,7 @@ pub fn answer_text(name: &str, answer: &Value, block: Option<&Value>) -> String 
             format!("In the blueprint, about «{label}»{boxed}: {}", text(v.get("text")))
         }
         kind => {
-            let asked = block.and_then(|b| ["prompt", "summary", "title"].iter().find_map(|k| b[*k].as_str())).unwrap_or_default();
+            let asked = answer["asked"].as_str().or_else(|| block.map(question_of)).unwrap_or_default();
             if kind == "confirm" {
                 let first = asked.lines().next().unwrap_or_default();
                 let what = if answer["value"].as_bool().unwrap_or(false) { "confirmed" } else { "declined" };
@@ -554,7 +599,7 @@ pub fn hand_over(dir: &Path, session: &str, now: f64, send: &mut dyn FnMut(&str)
             let _ = std::fs::remove_file(&path);
             continue;
         };
-        let n = answer["block"].as_u64().unwrap_or(u64::MAX) as usize;
+        let n = spec["blocks"].as_array().and_then(|blocks| answered_block(blocks, &answer)).unwrap_or(usize::MAX);
         let block = spec["blocks"].get(n).cloned();
         let said = answer_text(&view, &answer, block.as_ref());
         match send(&said) {
@@ -643,6 +688,27 @@ mod tests {
             answer_text("plan", &json!({"type": "blueprint", "label": "Read", "value": {"node": "r", "text": "split it"}}), None),
             "In the blueprint, about «Read» (box r): split it"
         );
+    }
+
+    #[test]
+    fn a_view_shown_again_keeps_its_answers_and_an_answer_finds_its_moved_question() {
+        let pick = |prompt: &str| json!({"type": "choice", "prompt": prompt, "options": [{"label": "a"}, {"label": "b"}]});
+        let before = [
+            json!({"answered": "a", "type": "choice", "prompt": "Colour?", "options": [{"label": "a"}, {"label": "b"}]}),
+            json!({"type": "confirm", "summary": "Ship?", "id": "s", "answered": "Confirm"}),
+        ];
+        let mut again =
+            vec![pick("Size?"), pick("Colour?"), json!({"type": "confirm", "summary": "Ship now?", "id": "s"}), json!({"type": "confirm", "summary": "Ship?"})];
+        keep_answers(&mut again, &before);
+        let kept: Vec<&Value> = again.iter().map(|b| &b["answered"]).collect();
+        assert_eq!(kept, [&Value::Null, &json!("a"), &json!("Confirm"), &Value::Null]);
+        let other_options = json!({"type": "choice", "prompt": "Colour?", "options": [{"label": "c"}]});
+        assert!(!is_same_question(&before[0], &other_options));
+        let answer = json!({"block": 0, "type": "choice", "label": "b", "asked": "Colour?", "id": null});
+        assert_eq!(answered_block(&again, &answer), Some(1));
+        assert_eq!(answered_block(&[pick("Gone?")], &answer), None);
+        assert_eq!(answered_block(&again, &json!({"block": 2, "type": "comment"})), Some(2));
+        assert_eq!(answer_text("q", &answer, Some(&pick("Size?"))), "In the q pane I picked \"b\" for: Colour.");
     }
 
     #[test]
